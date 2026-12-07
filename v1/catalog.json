@@ -114,6 +114,45 @@
       },
       "homepage": "https://github.com/liliBestCoder/ghost-flow-stats",
       "icon": "icons/flow-stats.png"
+    },
+    {
+      "id": "com.ghostproxifier.pat-all-in-one",
+      "version": "1.0.0",
+      "minAppVersion": "1.3.0",
+      "name": {
+        "zh": "PAT All in One",
+        "en": "PAT All in One"
+      },
+      "description": {
+        "zh": "将 Git、OpenSSH 及主流开发 CLI 凭据统一托管到 Ghost 加密保险箱，明文不落盘、按进程精确直注，并内置本机 MCP 供 AI Agent 安全协作。",
+        "en": "Store Git, OpenSSH, and developer CLI credentials in Ghost's encrypted vault with per-process secret injection and local MCP support for AI Agents."
+      },
+      "homepage": "https://github.com/liliBestCoder/ghost-pat-all-in-one",
+      "icon": "icons/pat-all-in-one.png",
+      "paid": true,
+      "pricing": {
+        "currency": "CNY",
+        "tiers": [
+          {
+            "id": "month",
+            "amount": 9.9,
+            "price": "¥9.9",
+            "checkoutUrl": "https://mbd.pub/o/bread/YZaXk5ZpZw=="
+          },
+          {
+            "id": "quarter",
+            "amount": 22.9,
+            "price": "¥22.9",
+            "checkoutUrl": "https://mbd.pub/o/bread/YZaXk5Zpaw=="
+          },
+          {
+            "id": "year",
+            "amount": 99.9,
+            "price": "¥99.9",
+            "checkoutUrl": "https://mbd.pub/o/bread/YZaXk5ZpbA=="
+          }
+        ]
+      }
     }
   ]
 }
