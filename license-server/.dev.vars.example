@@ -1,8 +1,19 @@
 # Local dev secrets for `wrangler dev`. Copy to `.dev.vars` and fill in.
-# NEVER commit real secrets. Production values go in `wrangler secret put <NAME>`.
-LEMONSQUEEZY_WEBHOOK_SECRET=REPLACE_ME
-STORE_ID=REPLACE_ME
-ALLOWED_ORIGIN=REPLACE_ME
-# Optional JSON: map LS variant id/name -> { plugin, tier }.
-# Example: {"12345":{"plugin":"com.example.paid","tier":"month"}}
-VARIANT_MAP={}
+# NEVER commit `.dev.vars` or real secrets! Production secrets go in `wrangler secret put <NAME>`.
+
+# Mianbaoduo Developer Key (https://mbd.pub/o/config/developer)
+MBD_DEVELOPER_KEY=REPLACE_ME
+
+# Bearer token for POST /api/admin/import & GET /api/admin/stock
+# Generate with: openssl rand -hex 32
+ADMIN_IMPORT_TOKEN=REPLACE_ME
+
+# Optional: Telegram alerts when remaining stock drops below LOW_STOCK_THRESHOLD
+# TELEGRAM_BOT_TOKEN=
+# TELEGRAM_CHAT_ID=
+
+# Optional: verify result.creatorid from Mianbaoduo order-detail matches your creator id
+# MBD_CREATOR_ID=
+
+# Optional: extra/override Mianbaoduo urlkey -> product mappings (JSON object)
+# PRODUCT_MAP_JSON={}

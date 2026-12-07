@@ -1,16 +1,27 @@
 {
-  // Ghost license server -- Cloudflare Worker config (Plain JS, KV binding).
-  // Secrets (LEMONSQUEEZY_WEBHOOK_SECRET, VARIANT_MAP, ALLOWED_ORIGIN) are set
-  // with `wrangler secret put` (production) or in local/.dev.vars (dev) -- never
-  // committed here.
+  // Ghost Proxifier License Server -- Cloudflare Worker + D1 (Offline Pre-Signed License Pool).
+  //
+  // Required secrets (set with `wrangler secret put <NAME>`, never commit):
+  //   MBD_DEVELOPER_KEY   -- Mianbaoduo developer API token (x-token) from https://mbd.pub/o/config/developer
+  //   ADMIN_IMPORT_TOKEN  -- High-entropy Bearer token for POST /api/admin/import and GET /api/admin/stock
+  //
+  // Optional secrets:
+  //   TELEGRAM_BOT_TOKEN  -- Telegram bot token for low-stock / out-of-stock alerts
+  //   TELEGRAM_CHAT_ID    -- Telegram chat id for alerts
+  //   MBD_CREATOR_ID      -- Optional Mianbaoduo creatorid guard
   "name": "ghost-license-server",
   "main": "src/index.js",
   "compatibility_date": "2026-10-20",
   "vars": {
-    "STORE_ID": "REPLACE_ME",
-    "DEFAULT_PLUGIN_ID": "com.ghostproxifier.snagbox"
+    "LOW_STOCK_THRESHOLD": "20",
+    "CLAIM_RATE_LIMIT_PER_MIN": "20",
+    "SUPPORT_CONTACT": "https://github.com/liliBestCoder/ghost-plugin-store/issues"
   },
-  "kv_namespaces": [
-    { "binding": "LICENSES", "id": "REPLACE_ME" }
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ghost-licenses",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+    }
   ]
 }

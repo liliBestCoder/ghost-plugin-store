@@ -1,1 +1,9 @@
 .claude/
+.wrangler/
+node_modules/
+.dev.vars
+*.local
+license-server/import_*.json
+license-server/import_*.jsonl
+license-server/import_*.sql
+license-server/batches/

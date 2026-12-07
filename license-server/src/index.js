@@ -1,47 +1,71 @@
-// Ghost license server -- a tiny Cloudflare Worker in plain JavaScript.
+// Ghost Proxifier License Server -- Cloudflare Worker + D1 (Plan A).
 //
-// Two jobs:
-//   (a) receive Lemon Squeezy webhooks (order_created / refunded), record a
-//       fixed-term authorization per license key in KV;
-//   (b) expose POST /api/verify that the Ghost desktop client calls with a
-//       license key (+ optional plugin id) to activate a paid plugin.
-//
-// No framework, no dependencies. Runs on the Workers runtime (Web Crypto,
-// KV bindings, global fetch).
+// Architecture:
+//   - Offline root private key NEVER leaves the maintainer's offline machine.
+//   - Pre-signed ECDSA P-256 Ghost license blocks are imported into Cloudflare D1
+//     (`license_pool`) in staggered weekly cohorts.
+//   - Mianbaoduo payment webhook (`POST /api/webhook/mbd`) and self-service buyer
+//     claim page (`GET /claim`, `POST /api/claim`) both verify orders directly
+//     against Mianbaoduo's authenticated API (`x.mbd.pub/api/order-detail`) and
+//     atomically dispense one valid license per paid order (100% idempotent).
+//   - Zero dependencies, runs natively on Cloudflare Workers.
 
-import { handleWebhook } from "./webhook.js";
-import { handleVerify } from "./verify.js";
+import { handleMbdWebhook } from "./webhook.js";
+import { handleClaimApi, renderClaimPage } from "./claim.js";
+import { handleAdminImport, handleAdminStock } from "./admin.js";
 
 function respond(body, status, env) {
-  const headers = { "Content-Type": "application/json; charset=utf-8" };
-  const origin = env && env.ALLOWED_ORIGIN;
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store"
+  };
+  const origin = env && typeof env.ALLOWED_ORIGIN === "string" ? env.ALLOWED_ORIGIN.trim() : "";
   if (origin) {
     headers["Access-Control-Allow-Origin"] = origin;
     headers["Vary"] = "Origin";
     headers["Access-Control-Allow-Methods"] = "POST, GET, OPTIONS";
-    headers["Access-Control-Allow-Headers"] = "Content-Type, X-Signature";
+    headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization";
   }
   return new Response(JSON.stringify(body), { status: status || 200, headers });
 }
 
-export default {
-  async fetch(request, env) {
-    const url = new URL(request.url);
+export function createWorker(deps = {}) {
+  return {
+    async fetch(request, env) {
+      const url = new URL(request.url);
+      const path = url.pathname.replace(/\/+$/, "") || "/";
 
-    if (request.method === "OPTIONS") return respond({}, 204, env);
+      if (request.method === "OPTIONS") {
+        return respond({}, 204, env);
+      }
 
-    if (url.pathname === "/health" && request.method === "GET") {
-      return respond({ ok: true }, 200, env);
+      if (path === "/health" && request.method === "GET") {
+        return respond({ ok: true, mode: "d1-presigned-pool" }, 200, env);
+      }
+
+      if ((path === "/" || path === "/claim") && request.method === "GET") {
+        return renderClaimPage(request, env);
+      }
+
+      if (path === "/api/webhook/mbd" || path === "/api/webhook") {
+        return handleMbdWebhook(request, env, respond, deps);
+      }
+
+      if (path === "/api/claim") {
+        return handleClaimApi(request, env, respond, deps);
+      }
+
+      if (path === "/api/admin/import") {
+        return handleAdminImport(request, env, respond, deps);
+      }
+
+      if (path === "/api/admin/stock") {
+        return handleAdminStock(request, env, respond, deps);
+      }
+
+      return respond({ ok: false, error: "not_found" }, 404, env);
     }
+  };
+}
 
-    if (url.pathname === "/api/webhook") {
-      return handleWebhook(request, env, respond);
-    }
-
-    if (url.pathname === "/api/verify") {
-      return handleVerify(request, env, respond);
-    }
-
-    return respond({ error: "not_found" }, 404, env);
-  }
-};
+export default createWorker();
