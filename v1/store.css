@@ -74,7 +74,7 @@ html[data-mode="light"] .gs-filter-btn:hover { background: rgba(0, 0, 0, .04); }
 }
 .gs-catalog {
     list-style: none; margin: 0; padding: 0; display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
     gap: 12px; align-items: stretch;
 }
 .gs-card {
@@ -104,23 +104,36 @@ html[data-mode="light"] .gs-filter-btn:hover { background: rgba(0, 0, 0, .04); }
     margin: 0 0 12px; padding: 8px 10px;
     background: rgba(255, 255, 255, .03); border: 1px solid var(--line); border-radius: 8px;
     display: flex; flex-direction: column; justify-content: space-between;
-    height: 68px; min-height: 68px; box-sizing: border-box;
+    height: 68px; min-height: 68px; min-width: 0; overflow: hidden; box-sizing: border-box;
 }
 html[data-mode="light"] .gs-plan {
     background: rgba(0, 0, 0, .02);
 }
 .gs-plan-head {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    font-size: 11px; line-height: 14px; margin-bottom: 5px;
+    font-size: 11px; line-height: 14px; margin-bottom: 5px; min-width: 0;
 }
-.gs-plan-title { color: var(--muted); font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: .4px; }
+.gs-plan-title { color: var(--muted); font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gs-plan-hint { color: var(--accent); font-size: 11px; font-weight: 600; }
 .gs-plan-badge {
     padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600;
-    background: var(--badge); color: var(--accent);
+    background: var(--badge); color: var(--accent); white-space: nowrap; flex-shrink: 0;
 }
+.gs-plan-trial {
+    padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600;
+    background: rgba(16, 185, 129, .16); color: #34d399; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+html[data-mode="light"] .gs-plan-trial {
+    background: rgba(16, 185, 129, .13); color: #059669;
+}
+.gs-plan-activate {
+    background: transparent; border: none; padding: 0; margin: 0;
+    color: var(--accent); font: 600 10px/14px "Segoe UI", system-ui, sans-serif;
+    cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+.gs-plan-activate:hover { text-decoration: underline; text-underline-offset: 2px; }
 .gs-plan-tiers {
-    display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; min-width: 0;
 }
 .gs-buy-tier {
     display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -152,7 +165,7 @@ html[data-mode="light"] .gs-plan {
 .gs-plan-free-info {
     display: flex; align-items: center; gap: 6px;
     font-size: 11px; line-height: 16px; color: var(--muted);
-    padding: 4px 0;
+    padding: 4px 0; min-width: 0;
 }
 .gs-plan-icon {
     display: inline-flex; align-items: center; justify-content: center;
@@ -161,7 +174,7 @@ html[data-mode="light"] .gs-plan {
     font-size: 11px; font-weight: 700; flex-shrink: 0;
 }
 .gs-plan-text {
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 .gs-card-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -240,8 +253,8 @@ html[data-mode="light"] .gs-plan {
 .gs-btn-primary:hover:not(:disabled) { background: var(--button-hover); border-color: var(--button-hover); }
 
 @media (max-width: 640px) {
-    body { padding: 14px 14px 20px; }
-    .gs-header { margin-bottom: 14px; }
+    body { padding: 12px 12px 18px; }
+    .gs-header { margin-bottom: 12px; }
     .gs-heading {
         display: grid;
         grid-template-columns: auto 1fr;
@@ -276,6 +289,19 @@ html[data-mode="light"] .gs-plan {
         height: 28px;
         font-size: 12px;
     }
+    .gs-catalog {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+        gap: 10px;
+    }
+    .gs-card { padding: 11px; overflow: hidden; }
+    .gs-card-head { margin-bottom: 8px; }
+    .gs-desc { margin: 6px 0 10px; }
+    .gs-plan { padding: 7px 8px; margin-bottom: 10px; }
+    .gs-plan-tiers { gap: 4px; }
+    .gs-tier-price { font-size: 10px; }
+    .gs-card-footer { padding-top: 10px; gap: 6px; }
+    .gs-actions { gap: 5px; }
+    .gs-btn { padding: 4px 7px; font-size: 11px; min-height: 28px; white-space: nowrap; }
 }
 @media (max-width: 480px) {
     .gs-btn[data-action="install"]::before, .gs-link::after { display: none; }

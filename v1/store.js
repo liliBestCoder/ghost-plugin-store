@@ -49,6 +49,8 @@
             checkout_note: "You'll pay on the Mianbaoduo checkout (supports WeChat Pay & Alipay); after buying, open Ghost Proxifier and enter the license key provided to you.",
             unknown_license: "License status unknown. Buy or activate in Ghost Proxifier.",
             plan_tiers_title: "Pricing tiers",
+            plan_trial_badge: "{days}-day free trial",
+            try_install: "Try {days}d",
             plan_free_title: "License",
             plan_free_tag: "Free & Open",
             plan_free_desc: "Open source · No purchase required",
@@ -91,6 +93,8 @@
             checkout_note: "付款将在面包多结账页完成（支持微信/支付宝）；购买后请打开 Ghost Proxifier，输入获得的许可密钥进行激活。",
             unknown_license: "许可状态未知——请在 Ghost Proxifier 中购买或激活。",
             plan_tiers_title: "授权方案",
+            plan_trial_badge: "{days} 天免费试用",
+            try_install: "试用 {days} 天",
             plan_free_title: "使用许可",
             plan_free_tag: "开源免费",
             plan_free_desc: "无需购买 · 永久免费即装即用",
@@ -391,6 +395,9 @@
             var paid = e.paid === true;
             var pricing = paid ? parsePricing(e.pricing) : null;
             if (paid && !pricing) return;
+            var trialDays = paid && typeof e.trialDays === "number" && isFinite(e.trialDays) &&
+                            Math.floor(e.trialDays) === e.trialDays && e.trialDays >= 1 && e.trialDays <= 90
+                            ? e.trialDays : 0;
             out.push({
                 id: e.id,
                 version: isVersion(e.version) ? e.version : "",
@@ -400,6 +407,7 @@
                 icon: isIconPath(e.icon) ? e.icon : "",
                 homepage: isHttpsUrl(e.homepage) ? e.homepage : "",
                 paid: paid,
+                trialDays: trialDays,
                 pricing: pricing
             });
         });
@@ -526,8 +534,8 @@
         var locked = e.paid && lv !== "valid";
         var status = rec ? t("installed", { v: rec.version }) + " · " +
                            (rec.enabled ? t("state_" + rec.state) : t("state_disabled")) : "";
-        var acts = !locked ? actionsFor(e, rec, s.appVersion) : [];
-        if (!rec && acts.length === 0 && !locked) status = t("needs_app", { v: e.minAppVersion });
+        var acts = actionsFor(e, rec, s.appVersion);
+        if (!rec && acts.length === 0) status = t("needs_app", { v: e.minAppVersion });
         var badge = "";
         if (e.paid) {
             if (lv === "valid") badge = t("licensed");
@@ -545,16 +553,20 @@
         var planHead = el("div", "gs-plan-head");
         var tierButtons = [];
         var selectedTier = null;
-        var planHint = null;
 
         if (locked && e.pricing && e.pricing.tiers && e.pricing.tiers.length) {
             var cheap = startingTier(e);
             selectedTier = cheap || e.pricing.tiers[0];
-            planHead.appendChild(el("span", "gs-plan-title", t("plan_tiers_title")));
-            if (cheap) {
-                planHint = el("span", "gs-plan-hint", t("buy_starting", { price: cheap.price }));
-                planHead.appendChild(planHint);
+            if (e.trialDays > 0) {
+                planHead.appendChild(el("span", "gs-plan-trial", t("plan_trial_badge", { days: e.trialDays })));
+            } else {
+                planHead.appendChild(el("span", "gs-plan-title", t("plan_tiers_title")));
             }
+            var actLink = el("button", "gs-plan-activate", t("btn_activate"));
+            actLink.type = "button";
+            actLink.setAttribute("data-action", "activate");
+            actLink.setAttribute("data-plugin-id", e.id);
+            planHead.appendChild(actLink);
             plan.appendChild(planHead);
             var tiers = el("div", "gs-plan-tiers");
             e.pricing.tiers.forEach(function (tier) {
@@ -589,10 +601,21 @@
 
         var box = el("div", "gs-actions");
         if (locked) {
+            // Allow install (free trial) or normal lifecycle actions alongside purchase
+            acts.forEach(function (a, i) {
+                var label = (a === "install" && e.trialDays > 0) ? t("try_install", { days: e.trialDays }) : t(a);
+                var b = el("button", "gs-btn" + (i === 0 ? " is-primary" : ""), label);
+                b.type = "button";
+                b.setAttribute("data-action", a);
+                b.setAttribute("data-plugin-id", e.id);
+                b.disabled = busy;
+                box.appendChild(b);
+            });
+
             var startP = selectedTier || startingTier(e);
             var buyLabel = lv === "expired" ? (t("renew") + " · " + (startP ? startP.price : ""))
                          : (startP ? t("buy_starting", { price: startP.price }) : t("buy"));
-            var buy = el("a", "gs-btn is-primary gs-buy", buyLabel);
+            var buy = el("a", "gs-btn" + (acts.length === 0 ? " is-primary" : "") + " gs-buy", buyLabel);
             buy.href = (startP && startP.checkoutUrl) || "#";
             buy.rel = "noopener noreferrer";
             buy.target = "_blank";
@@ -612,9 +635,6 @@
                     buy.href = tb.tier.checkoutUrl || "#";
                     buy.textContent = lv === "expired" ? (t("renew") + " · " + tb.tier.price)
                                                        : t("buy_starting", { price: tb.tier.price });
-                    if (planHint) {
-                        planHint.textContent = t("buy_starting", { price: tb.tier.price });
-                    }
                     if (wasActive && tb.tier.checkoutUrl) {
                         if (window.parent !== window) {
                             post(build.openLink(tb.tier.checkoutUrl));
@@ -624,12 +644,6 @@
                     }
                 });
             });
-
-            var actBtn = el("button", "gs-btn gs-btn-activate", t("btn_activate"));
-            actBtn.type = "button";
-            actBtn.setAttribute("data-action", "activate");
-            actBtn.setAttribute("data-plugin-id", e.id);
-            box.appendChild(actBtn);
         } else {
             acts.forEach(function (a, i) {
                 var b = el("button", "gs-btn" + (i === 0 ? " is-primary" : ""), t(a));

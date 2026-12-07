@@ -130,6 +130,7 @@
       "homepage": "https://github.com/liliBestCoder/ghost-pat-all-in-one",
       "icon": "icons/pat-all-in-one.png",
       "paid": true,
+      "trialDays": 7,
       "pricing": {
         "currency": "CNY",
         "tiers": [
