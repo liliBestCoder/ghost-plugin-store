@@ -33,7 +33,7 @@
     var TEXT = {
         en: {
             web_confirm: "Confirm purchase", web_go: "Go to shop",
-            web_help: "After payment, open the claim link in your order. On the computer you want to license, open Ghost Proxifier → Plugin Center → Store → View machine ID. Paste the ID on the claim page to bind the license to that computer.",
+            web_help: "After payment, open the claim link in your order. On the computer you want to license, open Ghost Proxifier → Plugin Center → Store → Activate → View machine ID. Paste the ID on the claim page to bind the license to that computer.",
             device_note: "Confirm to copy your machine ID and open the shop.",
             device_copied: "Machine ID copied.", device_reopen: "Open shop again",
             device_paste: "Paste your machine ID into the claim link from your order.",
@@ -88,7 +88,7 @@
         },
         zh: {
             web_confirm: "确认购买", web_go: "前往链动小铺",
-            web_help: "付款后，打开订单里的领码链接。在要使用插件的电脑上，进入 Ghost Proxifier → 插件中心 → 商店 → 查看机器码。粘贴到领码页后，授权将绑定这台电脑。",
+            web_help: "付款后，打开订单里的领码链接。在要使用插件的电脑上，进入 Ghost Proxifier → 插件中心 → 商店 → 输入许可 → 查看机器码。粘贴到领码页后，授权将绑定这台电脑。",
             device_note: "确认后将复制机器码并前往链动小铺。",
             device_copied: "机器码已复制。", device_reopen: "重新打开链动小铺",
             device_paste: "付款后，请将机器码粘贴到订单里的领码页。",
@@ -770,6 +770,7 @@
     function closeActivateModal() {
         var modal = $("gsActivateModal");
         if (modal) modal.hidden = true;
+        if (modal && modal.contains($("gsLocal"))) closeLocal();
         pendingActivation = null;
     }
 
@@ -833,6 +834,7 @@
         pendingDevice = null;
         if (!m.ok && m.error === "user_cancelled") return;
         if (!m.ok || !request.value) return showNotice("device_error");
+        if (!request.url && $("gsActivateModal").hidden) return;
         // Ghost already showed its own consent dialog. Keep recovery controls inline.
         var target = request.card && request.card.isConnected ? request.card : $("gsNotice").parentNode;
         target.appendChild($("gsLocal"));
@@ -962,7 +964,7 @@
         if (searchClear) searchClear.addEventListener("click", onSearchClear);
 
         if ($("gsDevice")) {
-            $("gsMachine").addEventListener("click", function () { requestDevice(""); });
+            $("gsMachine").addEventListener("click", function () { requestDevice("", $("gsModalTargetPlugin").parentNode.parentNode); });
             $("gsLocalGo").addEventListener("click", function () { copyDevice(false); });
             $("gsLocalClose").addEventListener("click", closeLocal);
             $("gsDeviceGo").addEventListener("click", function () { $("gsDevice").close(); });

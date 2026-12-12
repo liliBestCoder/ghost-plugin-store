@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ghost Proxifier plugins</title>
-<link rel="stylesheet" href="store.css?v=20261212-3">
-<script src="store.js?v=20261212-3" defer></script>
+<link rel="stylesheet" href="store.css?v=20261212-4">
+<script src="store.js?v=20261212-4" defer></script>
 </head>
 <body>
 <header class="gs-header">
@@ -15,7 +15,6 @@
     <div class="gs-heading-left">
       <h1 id="gsTitle">Plugins</h1>
       <span id="gsCount" class="gs-count"></span>
-      <button type="button" class="gs-btn" id="gsMachine" hidden>Machine ID</button>
     </div>
     <div class="gs-controls">
       <nav class="gs-filters" id="gsFilters" aria-label="Plugin filter">
@@ -64,7 +63,10 @@
       <button type="button" class="gs-modal-close" id="gsModalClose" aria-label="Close">&times;</button>
     </div>
     <div class="gs-modal-body">
-      <p id="gsModalTargetPlugin" class="gs-modal-plugin-name"></p>
+      <div class="gs-activation-help">
+        <p id="gsModalTargetPlugin" class="gs-modal-plugin-name"></p>
+        <button type="button" class="gs-btn" id="gsMachine" hidden>Machine ID</button>
+      </div>
       <label for="gsLicenseInput" id="gsModalLabel" class="gs-modal-label">Enter license key:</label>
       <textarea id="gsLicenseInput" class="gs-license-textarea" rows="4" placeholder="Paste your license key here..." spellcheck="false"></textarea>
       <p id="gsModalError" class="gs-modal-error" hidden></p>

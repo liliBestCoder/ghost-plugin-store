@@ -21,6 +21,7 @@ function store(copyOK = true, standalone = false) {
   const window = { parent: {postMessage(m) { sent.push(m); }}, location: {search:"?lang=zh"}, addEventListener() {} };
   if (standalone) window.parent = window;
   nodes.gsNotice.parentNode = element();
+  nodes.gsModalTargetPlugin.parentNode = {parentNode:element()};
   const document = {documentElement: element(), getElementById: id=>nodes[id], execCommand:()=>copyOK};
   const source = fs.readFileSync(new URL("../../v1/store.js",import.meta.url), "utf8");
   vm.runInNewContext(source, {window, document, URLSearchParams, URL, setTimeout, clearTimeout,
@@ -57,6 +58,7 @@ test("cancellation, manual copy and machine-only view keep the shop closed", ()=
   message("accepted");
   message("result",{ok:false,error:"user_cancelled"});
   assert.ok(!nodes.gsDevice.open);
+  nodes.gsActivateModal.hidden = false;
   nodes.gsMachine.click();
   message("accepted");
   message("machineId",{value:"a".repeat(16)});

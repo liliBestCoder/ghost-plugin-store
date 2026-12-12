@@ -272,7 +272,7 @@ export function renderClaimPage() {
           <button id="submitBtn" type="submit">提取授权码</button>
         </div>
         <div class="hint">
-          打开 Ghost Proxifier → 插件中心 → 商店 → 查看机器码，确认后复制。绑定后无法自行换机。
+          打开 Ghost Proxifier → 插件中心 → 商店 → 输入许可 → 查看机器码，确认后复制。绑定后无法自行换机。
         </div>
       </form>
 

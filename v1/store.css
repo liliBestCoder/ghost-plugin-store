@@ -326,3 +326,4 @@ html[data-mode="light"] .gs-plan-trial {
 .gs-copy-note { font-size: 11px; margin: 8px 0 0; line-height: 1.5; color: var(--muted); }
 #gsLocalGo { flex: 1; white-space: normal; }
 #gsLocalClose { font-size: 16px; padding: 2px 9px; }
+.gs-activation-help { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
