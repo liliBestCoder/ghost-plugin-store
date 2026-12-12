@@ -61,7 +61,6 @@
             unknown_license: "License status unknown. Buy or activate in Ghost Proxifier.",
             plan_tiers_title: "Pricing tiers",
             plan_trial_badge: "{days}-day free trial",
-            try_install: "Try {days}d",
             plan_free_title: "License",
             plan_free_tag: "Free & Open",
             plan_free_desc: "Open source · No purchase required",
@@ -116,7 +115,6 @@
             unknown_license: "许可状态未知——请在 Ghost Proxifier 中购买或激活。",
             plan_tiers_title: "授权方案",
             plan_trial_badge: "{days} 天免费试用",
-            try_install: "试用 {days} 天",
             plan_free_title: "使用许可",
             plan_free_tag: "开源免费",
             plan_free_desc: "无需购买 · 永久免费即装即用",
@@ -589,8 +587,7 @@
         if (badge) status = status ? status + " · " + badge : badge;
         var busy = !!pending[e.id];
         function actionButton(action, primary) {
-            var label = (action === "install" && locked && e.trialDays > 0) ? t("try_install", {days:e.trialDays}) : t(action);
-            var b = el("button", "gs-btn" + (primary ? " is-primary" : ""), label);
+            var b = el("button", "gs-btn" + (primary ? " is-primary" : ""), t(action));
             b.type = "button";
             b.setAttribute("data-action", action);
             b.setAttribute("data-plugin-id", e.id);
