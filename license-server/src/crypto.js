@@ -1,10 +1,4 @@
-// Cryptographic helpers for Ghost License Server (Web Crypto API, zero dependencies).
-//
-// IMPORTANT: This Worker NEVER holds any signing private key!
-// It only embeds the official Ghost Proxifier root PUBLIC key so that
-// POST /api/admin/import can verify every uploaded license block before
-// storing it in Cloudflare D1.
-
+// Verify offline signatures against the public key embedded in Ghost Proxifier.
 export const OFFICIAL_ROOT_PUBKEY_B64 =
   "+jc4yKv3TV7hKxkBsgSjrflI2Wei8ePylSHnURxRVvhyIZEJM08lAnpoQdV+nFbcdpw6Uqm851I3/VOyyCdU/Q==";
 

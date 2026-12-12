@@ -1,22 +1,9 @@
 {
-  // Ghost Proxifier License Server -- Cloudflare Worker + D1 (Offline Pre-Signed License Pool).
-  //
-  // Required secrets (set with `wrangler secret put <NAME>`, never commit):
-  //   MBD_DEVELOPER_KEY   -- Mianbaoduo developer API token (x-token) from https://mbd.pub/o/config/developer
-  //   ADMIN_IMPORT_TOKEN  -- High-entropy Bearer token for POST /api/admin/import and GET /api/admin/stock
-  //
-  // Optional secrets:
-  //   TELEGRAM_BOT_TOKEN  -- Telegram bot token for low-stock / out-of-stock alerts
-  //   TELEGRAM_CHAT_ID    -- Telegram chat id for alerts
-  //   MBD_CREATOR_ID      -- Optional Mianbaoduo creatorid guard
+  // Set ADMIN_IMPORT_TOKEN as a Worker secret for read-only stock queries.
   "name": "ghost-license-server",
   "main": "src/index.js",
   "compatibility_date": "2026-10-20",
-  "vars": {
-    "LOW_STOCK_THRESHOLD": "20",
-    "CLAIM_RATE_LIMIT_PER_MIN": "20",
-    "SUPPORT_CONTACT": "https://github.com/liliBestCoder/ghost-plugin-store/issues"
-  },
+  "vars": { "CLAIM_RATE_LIMIT_PER_MIN": "20" },
   "d1_databases": [
     {
       "binding": "DB",

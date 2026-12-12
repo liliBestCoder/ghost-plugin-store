@@ -1,113 +1,4 @@
-// Self-service Buyer Claim Page (GET / and GET /claim) + API (POST /api/claim).
-//
-// Because Mianbaoduo does not expose buyer email/WeChat or a buyer-DM API,
-// buyers paste their Mianbaoduo order_id here (linked from the product's
-// paid-delivery text) to retrieve their offline-signed Ghost license key.
-//
-// Works even if Mianbaoduo's webhook was delayed or missed: `/api/claim`
-// verifies live against `x.mbd.pub/api/order-detail` and dispenses atomically.
-
-import { checkRateLimit, fulfillOrder } from "./pool.js";
-
-const ERROR_MESSAGES = {
-  invalid_order_id: "订单号格式不正确，请粘贴面包多完整的订单号（仅包含字母、数字、下划线或连字符）。",
-  order_not_found: "未查到该订单，请核对订单号是否复制完整（可在面包多「我的 → 订单」中查看）。",
-  order_not_paid: "该订单尚未完成支付或已取消，请在支付成功后再提取授权码。",
-  unknown_product: "该订单对应的商品暂不支持在此页面自动发码，请联系作者处理。",
-  out_of_stock: "该版本的离线授权码当前库存已发完，系统已自动通知作者补货，请稍后重试或联系作者。",
-  rate_limited: "查询过于频繁，请 1 分钟后再试。",
-  mbd_api_error: "暂时无法连接面包多订单接口，请稍等几秒后重试。",
-  server_misconfigured: "服务端暂未完成配置，请联系作者处理。"
-};
-
-export async function handleClaimApi(request, env, respond, deps = {}) {
-  if (request.method !== "POST") {
-    return respond({ ok: false, error: "method_not_allowed" }, 405, env);
-  }
-
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return respond({ ok: false, error: "bad_json", message: "请求格式错误" }, 400, env);
-  }
-
-  const orderId =
-    body && typeof body.orderId === "string"
-      ? body.orderId.trim()
-      : body && typeof body.order_id === "string"
-        ? body.order_id.trim()
-        : "";
-
-  const nowSec = typeof deps.nowSec === "number" ? deps.nowSec : Math.floor(Date.now() / 1000);
-  const ip =
-    request.headers.get("CF-Connecting-IP") ||
-    request.headers.get("X-Forwarded-For") ||
-    "";
-  const maxPerMin = Number((env && env.CLAIM_RATE_LIMIT_PER_MIN) || 20);
-
-  if (env && env.DB && ip) {
-    const rl = await checkRateLimit(env.DB, ip, maxPerMin, nowSec);
-    if (!rl.allowed) {
-      return respond(
-        { ok: false, error: "rate_limited", message: ERROR_MESSAGES.rate_limited },
-        429,
-        env
-      );
-    }
-  }
-
-  const result = await fulfillOrder({ orderId, source: "claim" }, env, deps);
-  if (!result.ok) {
-    return respond(
-      {
-        ok: false,
-        error: result.error,
-        message: ERROR_MESSAGES[result.error] || "提取失败，请稍后重试或联系作者。"
-      },
-      result.status || 400,
-      env
-    );
-  }
-
-  const o = result.order;
-  return respond(
-    {
-      ok: true,
-      alreadyIssued: result.alreadyIssued,
-      order: {
-        orderId: o.orderId,
-        pluginId: o.pluginId,
-        pluginName: o.pluginName,
-        tier: o.tier,
-        tierLabel: o.tierLabel,
-        licenseId: o.licenseId,
-        licenseKey: o.licenseKey,
-        expiresAt: o.expiresAt,
-        expiresAtIso: o.expiresAtIso
-      }
-    },
-    200,
-    env
-  );
-}
-
-function escapeHtml(s) {
-  return String(s || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-export function renderClaimPage(request, env) {
-  const url = new URL(request.url);
-  const prefill = (url.searchParams.get("order_id") || url.searchParams.get("orderId") || "").trim();
-  const supportUrl =
-    (env && typeof env.SUPPORT_CONTACT === "string" && env.SUPPORT_CONTACT.trim()) ||
-    "https://github.com/liliBestCoder/ghost-plugin-store/issues";
-
+export function renderClaimPage() {
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -358,25 +249,24 @@ export function renderClaimPage(request, env) {
         <span class="badge">官方离线许可</span>
       </div>
       <p class="sub">
-        在面包多完成付费后，输入订单号即可自动领取离线签名授权码。同一订单号可随时重复查询，找回原授权码。
+        打开链动小铺订单中的领码链接，点击「提取授权码」开始计时。再次领取会显示原授权码，到期日不变。
       </p>
 
       <form id="claimForm">
-        <label for="orderId">面包多订单号</label>
+        <label for="token">链动小铺兑换码</label>
         <div class="row">
           <input
-            id="orderId"
-            name="orderId"
+            id="token"
+            spellcheck="false" autocapitalize="off" maxlength="256"
             type="text"
             autocomplete="off"
-            placeholder="例如：3faa1cfd5a364d29a5d2aec8606a2fxa"
-            value="${escapeHtml(prefill)}"
+            placeholder="粘贴领码链接或 GP- 开头的兑换码"
             required
           />
           <button id="submitBtn" type="submit">提取授权码</button>
         </div>
         <div class="hint">
-          打开面包多「我的 → 订单」，复制订单详情里的订单号粘贴到此处（支持面包多订单号或支付单号）。
+          可粘贴完整领码链接或 # 后的兑换码。请勿将链接或兑换码分享给他人。
         </div>
       </form>
 
@@ -411,13 +301,13 @@ export function renderClaimPage(request, env) {
     </div>
 
     <div class="foot">
-      遇到问题？请保留您的订单号并前往 <a href="${escapeHtml(supportUrl)}" target="_blank" rel="noopener noreferrer">问题反馈</a> 联系我们。
+      遇到问题请通过链动小铺订单联系商家。请勿公开兑换码或许可密钥。
     </div>
   </div>
 
   <script>
     const form = document.getElementById("claimForm");
-    const input = document.getElementById("orderId");
+    const input = document.getElementById("token");
     const submitBtn = document.getElementById("submitBtn");
     const errBox = document.getElementById("errBox");
     const resultBox = document.getElementById("resultBox");
@@ -445,35 +335,39 @@ export function renderClaimPage(request, env) {
       }
     }
 
-    async function doClaim(orderId) {
+    async function doClaim(token) {
       errBox.style.display = "none";
+      resultBox.classList.remove("show");
+      licenseKeyEl.value = "";
       submitBtn.disabled = true;
+      input.disabled = true;
       submitBtn.textContent = "查询中...";
       try {
         const resp = await fetch("/api/claim", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ orderId })
+          body: JSON.stringify({ token })
         });
         const data = await resp.json().catch(() => null);
         if (!resp.ok || !data || !data.ok) {
-          showError((data && data.message) || "提取失败，请检查订单号后重试。");
+          showError((data && data.message) || "提取失败，请检查兑换码后重试。");
           return;
         }
         const o = data.order;
         document.getElementById("resTitle").textContent = data.alreadyIssued
-          ? "已找回该订单对应的授权码"
+          ? "已找回原授权码"
           : "授权码提取成功";
         document.getElementById("mPlugin").textContent = o.pluginName + " (" + o.pluginId + ")";
         document.getElementById("mTier").textContent = o.tierLabel;
         document.getElementById("mLicenseId").textContent = o.licenseId;
         document.getElementById("mExpires").textContent = formatLocalDate(o.expiresAt, o.expiresAtIso);
         licenseKeyEl.value = o.licenseKey;
-        copyTip.textContent = "请妥善保存，也随时可用同一订单号再次查询";
+        copyTip.textContent = "请妥善保存，也随时可用同一兑换码再次查询";
         resultBox.classList.add("show");
       } catch {
         showError("网络请求失败，请检查网络连接后重试。");
       } finally {
+        input.disabled = false;
         submitBtn.disabled = false;
         submitBtn.textContent = "提取授权码";
       }
@@ -482,8 +376,8 @@ export function renderClaimPage(request, env) {
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       const val = input.value.trim();
-      if (!val) return showError("请输入面包多订单号。");
-      doClaim(val);
+      if (!val) return showError("请输入链动小铺兑换码。");
+      doClaim(val.split("#").pop().trim());
     });
 
     copyBtn.addEventListener("click", async () => {
@@ -499,9 +393,30 @@ export function renderClaimPage(request, env) {
       }
     });
 
-    if (input.value.trim()) {
-      doClaim(input.value.trim());
+    function prefill() {
+      if (!location.hash) return;
+      input.value = location.hash.slice(1);
+      history.replaceState(null, "", location.pathname);
+      resultBox.classList.remove("show");
+      licenseKeyEl.value = "";
+      const token = input.value;
+      fetch("/api/claim", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, preview: true })
+      }).then(r => r.json()).then(data => {
+        if (data.ok && token === input.value && !submitBtn.disabled && !resultBox.classList.contains("show")) {
+          submitBtn.textContent = data.alreadyIssued ? "找回授权码" : "提取授权码";
+          document.querySelector(".hint").textContent = data.order.pluginName + " · " + data.order.tierLabel;
+        }
+      }).catch(() => {});
     }
+    input.addEventListener("input", () => {
+      resultBox.classList.remove("show");
+      submitBtn.textContent = "提取授权码";
+      document.querySelector(".hint").textContent = "请勿将链接或兑换码分享给他人。";
+    });
+    prefill();
+    window.addEventListener("hashchange", prefill);
   </script>
 </body>
 </html>`;
@@ -510,7 +425,10 @@ export function renderClaimPage(request, env) {
     status: 200,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
     }
   });
 }
