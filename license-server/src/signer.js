@@ -1,3 +1,4 @@
+import { ops } from "./ops.js";
 import { redeem } from "./voucher.js";
 
 function reply(body, status = 200) {
@@ -8,6 +9,7 @@ function reply(body, status = 200) {
 export function createSigner(deps = {}) {
   return {
     async fetch(request, env) {
+      if (request.method==="POST" && ["/ops","/feed"].includes(new URL(request.url).pathname)) return ops(request,env,deps);
       if (request.method !== "POST" || new URL(request.url).pathname !== "/claim") return reply({ok:false}, 404);
       try {
         const body = await request.json();

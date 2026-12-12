@@ -1,4 +1,5 @@
-import { importP256PublicKey, base64ToBytes, bytesToBase64Url, verifyGhostLicenseBlock } from "./crypto.js";
+import { stockProof } from "./stock.js";
+import { timingSafeEqual, importP256PublicKey, base64ToBytes, bytesToBase64Url, verifyGhostLicenseBlock } from "./crypto.js";
 import { PLUGINS, TIERS } from "./products.js";
 
 export const TOKEN = /^GP-PAT-[MQY]-[A-Za-z0-9_-]{32}$/;
@@ -11,11 +12,6 @@ export async function hashToken(token) {
   return Array.from(await digest(token), n => n.toString(16).padStart(2, "0")).join("");
 }
 
-// Must match the sorted JSON signed by tools/issue_vouchers.py byte for byte.
-export function payload(row, day) {
-  return build(row, day * 86400 - 28800, "*", TIERS[row.tier].days + 1);
-}
-
 function build(row, start, machineId, days) {
   const end = start + days * 86400;
   return utf8.encode(JSON.stringify({
@@ -25,28 +21,11 @@ function build(row, start, machineId, days) {
   }));
 }
 
-async function unseal(row, token) {
-  const key = await crypto.subtle.importKey("raw", await digest("seal:" + token), "AES-GCM", false, ["decrypt"]);
-  const sealed = base64ToBytes(row.sealed);
-  const aad = [row.license_id, row.plugin_id, row.tier, row.first_day, row.last_day].join("|");
-  return new Uint8Array(await crypto.subtle.decrypt({
-    name: "AES-GCM", iv: sealed.subarray(0, 12), additionalData: utf8.encode(aad)
-  }, key, sealed.subarray(12)));
-}
-
 const algorithm = { name: "ECDSA", hash: "SHA-256" };
 const prefix = "bound-v2:";
 const block = (data, sig) => bytesToBase64Url(data) + "." + bytesToBase64Url(sig);
 
-// Original stock must prove offline issuance. Never return its wildcard signature.
-async function checkStock(row, token, day, root) {
-  const signatures = await unseal(row, token);
-  const offset = (day - row.first_day) * 64;
-  const proof = block(payload(row, day), signatures.subarray(offset, offset + 64));
-  if (!(await verifyGhostLicenseBlock(proof, root)).ok) throw new Error("Invalid stock");
-}
-
-async function loadSigner(secret, root) {
+export async function loadSigner(secret, root) {
   const key = await crypto.subtle.importKey("pkcs8", base64ToBytes(secret),
     { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const probe = utf8.encode("ghost-license-signer/self-test/v1");
@@ -98,7 +77,7 @@ export async function redeem(env, token, machineId, now, root, preview) {
   if (row.claimed_at !== null) return retrieve(row);
   const day = dayOf(now);
   if (day < row.first_day || day > row.last_day) return { error: "window" };
-  await checkStock(row, token, day, root);
+  if (!timingSafeEqual(row.sealed, await stockProof(row,env.STOCK_KEY))) throw new Error("Invalid inventory");
   const key = await loadSigner(env.LICENSE_ROOT_PKCS8, root);
   if (preview) return { preview: true, order: info };
   const data = build(row, now, machineId, TIERS[row.tier].days);

@@ -1,36 +1,25 @@
-# 链动小铺插件授权
+# Ghost 插件管理
 
-买家收到的卡密是 https://ghost-license-server.ghostproxifier.workers.dev/claim 加上 # 和一条独立兑换码。打开链接只预览插件和套餐，点击领取才开始计时。领取页也接受粘贴完整链接或兑换码。首次成功领取绑定用户输入的 16 位机器码。找回时需同时提供原兑换码和原机器码。领取前任何持码人都能抢先绑定，请勿公开卡密。
+[管理后台](https://ghost-plugin-admin.ghostproxifier.workers.dev/) 使用独立的管理员密钥，刷新或退出即清除页面内的登录状态。仅在可信设备上操作，切勿把管理员密钥、交付 TXT、库存密钥或签名私钥提交到仓库。
 
-## 发行和补货
+## 兑换卡
 
-在受信任的本机安装 Python cryptography，使用客户端信任的生产根密钥。本机用于制作库存凭证，线上签名密钥仅放在内部签名 Worker 的 Secret 中。输出目录必须是 Git 仓库之外的新目录。
+- 在「兑换卡库存」选择 PAT 月度、季度或年度，每批生成 1 至 50 张。将 TXT 作为卡密导入链动小铺同一档商品。重复下载仍为原批次的未领取链接，不应当作补货再次导入。原有 150 张使用迁移前的交付文件。
+- 商店购买时确认复制机器码。找回入口在付费插件的「输入许可」中。买家付款后打开订单里的领码链接，在原电脑粘贴机器码。打开只预览，首次领取才计时。发放记录按授权编号查询。已售未领的兑换卡也计入可领取库存。
+- 同一兑换码与机器码可重复找回，到期日不变。D1 保存 token_hash、授权编号、套餐、首次领取窗口和密文。未领卡的 sealed 为 stock-v3 凭证，使用独立的 HMAC 校验。默认首次领取窗口为北京时间连续 1095 天。首次领取后由条件更新写入 claimed_at 并用 bound-v2 密文替换凭证。授权期从服务器签发时起算 30、90 或 365 天。
+- CLI 也可通过同一后台生成一档库存。用 python tools/issue_vouchers.py --tier month --count 10 --out <private-dir> 并在提示时输入管理员密钥。若下载中断先检查后台批次，防止重复生成。
 
-```sh
-python tools/issue_vouchers.py --key <root-private.pem> --plugin pat-all-in-one --count 50 --out <private-dir>
-npx wrangler d1 execute ghost-licenses --remote --file=<private-dir>/vouchers.sql
-```
+## 社区插件
 
-先核对数据库各档数量，再将 month.txt、quarter.txt、year.txt 分别用链动小铺「加卡 → TXT导入」上传至匹配的商品。每行一张，开启去重。SQL 中只有兑换码散列、加密的签名数据与授权元信息。TXT 是有价库存，须私密备份。不要把同一批次重复入库或跨商品混用。当前线上签发仅开放 PAT，茄盒保持下架。
-
-每张卡的密文 sealed 在未领时保存原有的按日预签凭证。内部 Worker 校验该凭证后，用服务器当前时间和机器码签发仅含 PAT 的许可。月、季、年分别从成功签发起算 30、90、365 天。D1 条件更新同时写入 claimed_at 并用加密后的绑定许可替换 sealed。并发时仅返回胜出的许可。原卡默认支持连续 1095 天首次领取，已领卡超过窗口后仍可找回。未领卡到期前需安排换批或续签。旧版本无法解密已绑定的许可，请勿回滚至旧版领码逻辑。
+1. 管理员在「社区插件审核」录入 GitHub 仓库、开发者公钥、名称和简介。请通过独立渠道核对公钥。当前只新增免费插件，已有插件更换公钥、撤销和付费配置走人工流程。
+2. 系统验证最新 ghost-plugin.json、开发者签名、版本包大小和 SHA-256。审核人还需核对源码、权限和安装包是否可信。批准表示信任开发者后续用同一把密钥签发的更新。
+3. 输入完整插件 ID 批准，内部服务再次检查发布物，读取经根公钥验签的最新注册表并仅追加一项，增加 seq 后签名。审核内容改变则驳回重录。前一版完成发布后再批准下一条。
+4. 注册表和商店工作流每 15 分钟分别轮询，时间可能延迟。可在 GitHub Actions 手动依次运行 publish 和 Sync approved plugins。注册表验签失败、基线变更时停止，不能强制覆盖。先检查 GitHub 运行记录。注册表提交成功而 Release 失败时可重跑。商店仅添加已在签名 Release 中收录且开发者公钥匹配的条目。
 
 ## 运维
 
-在 wrangler.jsonc 和 wrangler.signer.jsonc 配置同一个目标 D1 标识。首次部署执行以下命令。库存接口使用独立的管理员密钥。
+在 wrangler.jsonc 和 wrangler.signer.jsonc 填写同一 D1 标识。先执行 schema.sql，再执行 operations.sql。部署顺序为内部签名服务、公共领码服务、管理后台。每个配置分别运行 wrangler deploy --config <文件> --keep-vars。先运行 npm test。不要回滚到只识别旧预签名的版本。
 
-```sh
-npm test
-npx wrangler d1 execute ghost-licenses --remote --file=schema.sql
-npx wrangler deploy --config wrangler.signer.jsonc
-# 用可信环境通过标准输入提供生产根密钥的 PKCS#8 DER Base64。禁止放进命令参数、配置文件或日志。
-npx wrangler secret put LICENSE_ROOT_PKCS8 --config wrangler.signer.jsonc
-npx wrangler deploy --config wrangler.jsonc
-npx wrangler secret put ADMIN_IMPORT_TOKEN --config wrangler.jsonc
-```
-
-- GET /claim 或 / 展示同一领码页。链接的片段不会随 GET 发给服务器，页面读取后清除片段。
-- POST /api/claim 接收 JSON 字段 token 和 machineId。传入布尔值 preview 为 true 时只预览，不领码。客户端不指定套餐或时间。
-- GET /api/admin/stock 需要 Bearer 认证，按插件和套餐返回总数、已领、可领和未领卡最早截止日。last_day 是北京时间的 Unix 日编号。
-- GET /health 返回公共服务模式。有效库存的预览还会校验签名密钥是否匹配客户端公钥。
-- 签名 Worker 禁用 workers.dev、预览网址和公网路由，只允许内部服务绑定。根密钥另可签插件注册表，能修改签名 Worker 的人也能使用该密钥，须限制部署权限。
+- 内部 ghost-license-signer 禁用公网路由和预览。LICENSE_ROOT_PKCS8 为客户端信任的生产 P-256 根密钥，PKCS#8 DER Base64。STOCK_KEY 为独立的随机库存密钥，需永久安全备份，丢失会导致未领卡校验和批次导出失败。OPS_DIGEST 和 FEED_DIGEST 是两个独立的 48 字符随机 base64url 令牌的 SHA-256 小写十六进制摘要。均通过 Worker Secrets 设置。密钥变更前安排备份和迁移。
+- 领码 Worker 只可转发到 /claim。管理 Worker 只转发 /ops 和 /feed，内部服务分别校验权限。只有管理员密钥能审批。两个 GitHub 仓库使用同名 GHOST_APPROVED_FEED Secret 保存只读令牌，无法写库存或签名。根密钥也能签注册表，严格限制内部服务部署权限。
+- D1 保存申请快照、批准结果、签名文档、批次和日志。没有存储明文兑换卡。首次发放历史按已领卡查询。原管理员库存 API 仍使用独立的 ADMIN_IMPORT_TOKEN。

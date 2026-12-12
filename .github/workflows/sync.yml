@@ -1,0 +1,49 @@
+name: Sync approved plugins
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '13,28,43,58 * * * *'
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: catalog-approvals
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read approved entries
+        id: approved
+        env:
+          APPROVED_FEED: ${{ secrets.GHOST_APPROVED_FEED }}
+        run: |
+          curl -fsS --retry 2 --max-time 30 -A Ghost-Registry-Sync \
+            -H "Authorization: Bearer $APPROVED_FEED" \
+            https://ghost-plugin-admin.ghostproxifier.workers.dev/feed > "$RUNNER_TEMP/approved.json"
+          if jq -e '.approved | length > 0' "$RUNNER_TEMP/approved.json" >/dev/null; then
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: steps.approved.outputs.ready == 'yes'
+      - name: Publish only entries listed in a verified release
+        if: steps.approved.outputs.ready == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo liliBestCoder/ghost-plugin-registry -p registry.json -p registry.json.sig --dir "$RUNNER_TEMP"
+          node .github/catalog-sync.mjs "$RUNNER_TEMP/approved.json" "$RUNNER_TEMP/registry.json" "$RUNNER_TEMP/registry.json.sig"
+          if ! git diff --quiet -- v1/catalog.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -- v1/catalog.json
+            git commit -m "List approved community plugins"
+            git push origin HEAD:main
+          fi
+          if [ "$(git log -1 --format=%s)" = "List approved community plugins" ]; then
+            built=$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq 'if .status=="errored" then "retry" else .commit end')
+            if [ "$built" != "$(git rev-parse HEAD)" ]; then
+              gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent
+            fi
+          fi

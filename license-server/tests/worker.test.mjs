@@ -1,3 +1,6 @@
+import admin from "../src/admin.js";
+import {sha} from "../src/stock.js";
+import {ops} from "../src/ops.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -5,7 +8,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
-import { hashToken, payload } from "../src/voucher.js";
+import { newCard, stockProof } from "../src/stock.js";
+import { hashToken } from "../src/voucher.js";
 import { createSigner } from "../src/signer.js";
 import { createWorker } from "../src/index.js";
 import { verifyGhostLicenseBlock } from "../src/crypto.js";
@@ -75,7 +79,7 @@ async function createTestKeyPair() {
 const now = Date.UTC(2026, 11, 12, 15, 59, 59) / 1000;
 const first = Math.floor((now + 28800) / 86400);
 const token = "GP-PAT-M-" + "a".repeat(32);
-const enc = new TextEncoder();
+
 
 const machineId = "0123456789abcdef";
 async function fixture(tier="month") {
@@ -83,19 +87,11 @@ async function fixture(tier="month") {
   const DB = createD1FromSqlite();
   const {privateKey, pubB64} = await createTestKeyPair();
   const row = {license_id: token.slice(0,9) + "b".repeat(24), plugin_id: "com.ghostproxifier.pat-all-in-one", tier};
-  const raw = new Uint8Array(128);
-  for (let i=0; i<2; i++) {
-    const signature = await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"}, privateKey, payload(row, first + i));
-    raw.set(new Uint8Array(signature), i*64);
-  }
-  const key = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256",enc.encode("seal:"+token)), "AES-GCM", false, ["encrypt"]);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const additionalData = enc.encode([row.license_id,row.plugin_id,row.tier,first,first+1].join("|"));
-  const cipher = await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData},key,raw);
-  const sealed = Buffer.concat([iv,new Uint8Array(cipher)]).toString("base64");
+  const STOCK_KEY = "K".repeat(48);
+  const sealed = await stockProof({...row,token_hash:await hashToken(token),first_day:first,last_day:first+1}, STOCK_KEY);
   DB.sqlite.prepare("INSERT INTO vouchers VALUES(?,?,?,?,?,?,?,NULL)").run(
     await hashToken(token),row.license_id,row.plugin_id,row.tier,first,first+1,sealed);
-  const secrets = { DB, LICENSE_ROOT_PKCS8: Buffer.from(await crypto.subtle.exportKey("pkcs8", privateKey)).toString("base64") };
+  const secrets = { DB, STOCK_KEY, LICENSE_ROOT_PKCS8: Buffer.from(await crypto.subtle.exportKey("pkcs8", privateKey)).toString("base64") };
   async function post(data, at=now, ip="") {
     const worker = createWorker({nowSec:at});
     const internal = createSigner({root:pubB64, nowSec:at});
@@ -193,3 +189,97 @@ for(const [tier,days] of Object.entries({month:30,quarter:90,year:365})) {
     assert.ok(Object.values(v.doc.caps).every(value=>value===false));
   });
 }
+
+test("compact inventory requires authenticated metadata and yields one bound license", async ()=>{
+  const {post,DB,secrets,pubB64} = await fixture();
+  secrets.STOCK_KEY = "K".repeat(48);
+  const {row,token} = await newCard("quarter",now,secrets.STOCK_KEY);
+  DB.sqlite.prepare("INSERT INTO vouchers VALUES(?,?,?,?,?,?,?,NULL)").run(...Object.values(row));
+  assert.equal(row.sealed.length,73);
+  assert.ok((await (await post({token,preview:true})).json()).preview);
+  DB.sqlite.prepare("UPDATE vouchers SET last_day=last_day+1 WHERE token_hash=?").run(row.token_hash);
+  assert.equal((await post({token,machineId})).status,503);
+  DB.sqlite.prepare("UPDATE vouchers SET last_day=last_day-1 WHERE token_hash=?").run(row.token_hash);
+  const r = await (await post({token,machineId})).json();
+  assert.equal((await verifyGhostLicenseBlock(r.order.licenseKey,pubB64)).doc.machineId,machineId);
+  assert.equal((await post({token,machineId:"f".repeat(16)})).status,409);
+});
+
+function testAdmin(env, deps={}) {
+  env.DB.sqlite.exec(fs.readFileSync(path.join(__dirname,"..","operations.sql"),"utf8"));
+  const secret="a".repeat(48);
+  return async (body,auth=secret,feed=false)=>{
+    env.OPS_DIGEST=await sha(secret);
+    env.FEED_DIGEST=await sha("f".repeat(48));
+    return ops(new Request("https://internal/"+(feed?"feed":"ops"),{
+      method:"POST",headers:{Authorization:"Bearer "+auth},body:JSON.stringify(body)
+    }),env,deps);
+  };
+}
+
+test("admin shell and feed isolate write permissions, public endpoints never expose inventory",async()=>{
+  const {secrets}=await fixture(),api=testAdmin(secrets);
+  const res=await admin.fetch(new Request("https://admin.test/"),{});
+  const html=await res.text();
+  new Function(html.match(/<script nonce="[^"]+">([\s\S]+?)<\/script>/)[1]);
+  assert.equal((await api({action:"state"},"f".repeat(48))).status,401);
+  assert.equal((await api({action:"state"},"a".repeat(48),true)).status,401);
+  assert.equal((await api({action:"state"},"x".repeat(48))).status,401);
+  const denied=await admin.fetch(new Request("https://admin.test/api",{method:"POST",headers:{origin:"https://other.test"}}),{});
+  assert.equal(denied.status,404);
+  const publicApi=createWorker();
+  assert.equal((await publicApi.fetch(new Request("https://example.test/ops"),{})).status,404);
+});
+
+test("inventory batches are repeatable, preserve claimed licenses and audit once",async()=>{
+  const {secrets,post,DB}=await fixture(),api=testAdmin(secrets);
+  const batch=crypto.randomUUID();
+  const b={action:"create",batch,tier:"month",qty:50};
+  assert.equal((await api({...b,qty:51})).status,409);
+  const r=await (await api(b)).json();
+  assert.equal(r.links.length,50);
+  assert.deepEqual((await (await api(b)).json()).links,r.links);
+  const token=r.links[0].split("#")[1];
+  const now=Math.floor(Date.now()/1000);
+  assert.equal((await post({token,machineId},now)).status,200);
+  assert.equal((await (await api({action:"history"})).json()).records.length,1);
+  const again=await (await api({action:"download",batch})).json();
+  assert.deepEqual(again.links,r.links.slice(1));
+  assert.equal(DB.sqlite.prepare("SELECT count(*) n FROM operations_log").get().n,1);
+});
+
+test("review signs an append only after approval and fresh package verification",async()=>{
+  const {secrets,pubB64,DB}=await fixture();
+  const key=await crypto.subtle.importKey("pkcs8",Buffer.from(secrets.LICENSE_ROOT_PKCS8,"base64"),{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+  const dev=await createTestKeyPair(), files={};
+  const alg={name:"ECDSA",hash:"SHA-256"};
+  async function put(name,doc,k) {
+    files[name]=Buffer.from(JSON.stringify(doc));
+    files[name+".sig"]=Buffer.from(Buffer.from(await crypto.subtle.sign(alg,k,files[name])).toString("base64")+"\n");
+  }
+  const orig={v:1,seq:5,plugins:[],revoked:[]};
+  await put("registry.json",orig,key);
+  const id="com.example.community",pack=Buffer.from("demo");
+  files["demo.gpkg"]=pack;
+  await put("ghost-plugin.json",{v:1,id,version:"1.2.0",minAppVersion:"1.0.0",package:{name:"demo.gpkg",size:pack.length,sha256:await sha(pack)}},dev.privateKey);
+  const api=testAdmin(secrets,{root:pubB64,get:async url=>files[url.split("/").pop()]});
+  const b={action:"submit",name:"Demo",description:"Demo plugin",devKey:dev.pubB64,repo:"owner/one"};
+  assert.equal((await api({...b,repo:"evil.example/../foo"})).status,409);
+  const {ticket}=await (await api(b)).json();
+  assert.ok(ticket);
+  assert.equal((await api(b)).status,409);
+  const approval={action:"approve",ticket,confirm:id};
+  assert.equal((await api({...approval,confirm:"bad"})).status,409);
+  files["demo.gpkg"]=Buffer.from("fooo");
+  assert.equal((await api(approval)).status,409);
+  files["demo.gpkg"]=pack;
+  assert.equal((await (await api(approval)).json()).seq,6);
+  assert.equal((await api(approval)).status,409);
+  const data=await (await api({}, "f".repeat(48),true)).json();
+  const doc=JSON.parse(data.latest.document);
+  assert.deepEqual(doc.plugins,[{id,repo:b.repo,devKey:b.devKey,status:"listed",paid:false}]);
+  assert.equal(data.latest.parent_hash,await sha(files["registry.json"]));
+  const pub=await crypto.subtle.importKey("raw",Buffer.concat([Buffer.from([4]),Buffer.from(pubB64,"base64")]),{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+  assert.ok(await crypto.subtle.verify(alg,pub,Buffer.from(data.latest.signature,"base64"),Buffer.from(data.latest.document)));
+  assert.equal(DB.sqlite.prepare("SELECT count(*) n FROM operations_log").get().n,2);
+});
