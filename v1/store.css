@@ -75,15 +75,16 @@ html[data-mode="light"] .gs-filter-btn:hover { background: rgba(0, 0, 0, .04); }
 .gs-catalog {
     list-style: none; margin: 0; padding: 0; display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-    gap: 12px; align-items: stretch;
+    gap: 12px; align-items: start;
 }
 .gs-card {
+    container-type: inline-size;
     min-width: 0; display: flex; flex-direction: column; padding: 14px;
     background: var(--card); border: 1px solid var(--line); border-radius: 10px;
     transition: border-color 150ms ease;
 }
 .gs-card:hover { border-color: var(--accent); }
-.gs-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.gs-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .gs-icon { display: block; width: 36px; height: 36px; flex: 0 0 36px; border-radius: 9px; object-fit: contain; }
 .gs-version { padding: 2px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gs-name {
@@ -94,7 +95,10 @@ html[data-mode="light"] .gs-filter-btn:hover { background: rgba(0, 0, 0, .04); }
     min-height: 54px; margin: 8px 0 14px; color: var(--muted); font-size: 12px; line-height: 18px; overflow-wrap: anywhere;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
 }
-.gs-status { margin: 0 0 10px; color: var(--accent); font-size: 11px; line-height: 16px; }
+.gs-meta { display: flex; align-items: center; gap: 6px; min-height: 22px; margin: 0 0 8px; }
+.gs-status { color: var(--accent); font-size: 11px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gs-meta .gs-btn { margin-left: auto; flex: none; min-height: 22px; padding: 1px 7px; color: var(--accent); background: var(--badge); border-color: transparent; }
+.gs-meta .gs-btn:hover { border-color: var(--accent); }
 .gs-status.is-expired { color: var(--danger); }
 .gs-card-notice { margin: 0 0 10px; color: var(--muted); font-size: 11px; overflow-wrap: anywhere; }
 .gs-card-notice.is-error { color: var(--danger); }
@@ -104,7 +108,7 @@ html[data-mode="light"] .gs-filter-btn:hover { background: rgba(0, 0, 0, .04); }
     margin: 0 0 12px; padding: 8px 10px;
     background: rgba(255, 255, 255, .03); border: 1px solid var(--line); border-radius: 8px;
     display: flex; flex-direction: column; justify-content: space-between;
-    height: 68px; min-height: 68px; min-width: 0; overflow: hidden; box-sizing: border-box;
+    min-height: 72px; min-width: 0; overflow: hidden; box-sizing: border-box;
 }
 html[data-mode="light"] .gs-plan {
     background: rgba(0, 0, 0, .02);
@@ -177,7 +181,7 @@ html[data-mode="light"] .gs-plan-trial {
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
-.gs-card-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+.gs-card-footer { padding-top: 12px; border-top: 1px solid var(--line); }
 .gs-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .gs-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 5px;
@@ -299,7 +303,7 @@ html[data-mode="light"] .gs-plan-trial {
     .gs-plan { padding: 7px 8px; margin-bottom: 10px; }
     .gs-plan-tiers { gap: 4px; }
     .gs-tier-price { font-size: 10px; }
-    .gs-card-footer { padding-top: 10px; gap: 6px; }
+    .gs-card-footer { padding-top: 10px; }
     .gs-actions { gap: 5px; }
     .gs-btn { padding: 4px 7px; font-size: 11px; min-height: 28px; white-space: nowrap; }
 }
@@ -323,7 +327,36 @@ html[data-mode="light"] .gs-plan-trial {
     background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px;
     margin: 0 0 8px; text-align: center; user-select: text; }
 .gs-local-help { color: var(--text); font-size: 12px; margin: 0 0 8px; line-height: 1.6; }
-.gs-copy-note { font-size: 11px; margin: 8px 0 0; line-height: 1.5; color: var(--muted); }
+/* Keep the common controls on one line. The selected price also appears in the tier selector. */
+.gs-card-footer .gs-actions { flex-wrap: nowrap; gap: 5px; }
+.gs-card-footer .gs-btn { padding-inline: 7px; white-space: nowrap; }
+.gs-card-footer .gs-buy { position: relative; margin-left: auto; gap: 3px; color: var(--accent); border-color: var(--accent); }
+.gs-card-footer .gs-buy.is-primary { color: white; }
+.gs-card-footer .gs-buy:hover { background: var(--button-hover); color: white; border-color: var(--button-hover); }
+.gs-btn:not(.is-primary):not(.gs-buy):hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.gs-btn[data-action="uninstall"]:hover:not(:disabled):not(.is-primary) { color: var(--danger); border-color: var(--danger); }
+.gs-buy[data-hint]:is(:hover, :focus-visible)::before {
+    content: attr(data-hint); position: absolute; right: -1px; bottom: calc(100% + 6px); z-index: 1;
+    background: var(--text); color: var(--card); padding: 7px 9px; border-radius: 6px;
+    width: max-content; max-width: min(230px, 95cqi); white-space: normal;
+    font: 400 11px/1.5 "Segoe UI", system-ui, sans-serif; pointer-events: none;
+}
+@container (max-width: 203px) {
+    .gs-card-footer .gs-btn { padding-inline: 4px; }
+    .gs-card-footer .gs-actions { gap: 4px; }
+    .gs-buy:nth-child(4) .gs-buy-price { display: none; }
+}
+@container (max-width: 255px) {
+    :lang(en) .gs-buy:nth-child(4) .gs-buy-price { display: none; }
+    :lang(en) .gs-card-footer .gs-btn { padding-inline: 4px; }
+}
+@container (max-width: 190px) {
+    :lang(en) .gs-card-footer .gs-btn { padding-inline: 3px; font-size: 10px; }
+    :lang(en) .gs-buy:nth-child(3) .gs-buy-price { display: none; }
+}
+@container (max-width: 159px) {
+    .gs-card-footer .gs-actions { flex-wrap: wrap; }
+}
 #gsLocalGo { flex: 1; white-space: normal; }
 #gsLocalClose { font-size: 16px; padding: 2px 9px; }
 .gs-activation-help { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }

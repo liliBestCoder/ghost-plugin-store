@@ -44,7 +44,7 @@
             device_manual: "Press Ctrl+C to copy the selected ID before continuing.",
             device_continue: "I copied it, go to shop", device_done: "Done",
             standalone: "Open this store in Ghost Proxifier to install plugins.",
-            title: "Plugins", install: "Install", upgrade: "Upgrade", uninstall: "Uninstall", enable: "Enable",
+            not_installed: "Not installed", title: "Plugins", install: "Install", upgrade: "Upgrade", uninstall: "Uninstall", enable: "Enable",
             disable: "Disable", open: "Open", homepage: "Homepage", installed: "Installed {v}",
             state_running: "running", state_stopped: "stopped", state_crashed: "crashed", state_disabled: "disabled",
             needs_app: "Needs Ghost Proxifier {v} or later", busy: "Waiting for Ghost Proxifier…",
@@ -99,7 +99,7 @@
             device_manual: "请按 Ctrl+C 手动复制选中的机器码，再继续。",
             device_continue: "已复制，前往链动小铺", device_done: "完成",
             standalone: "请在 Ghost Proxifier 内打开商店以安装插件。",
-            title: "插件商店", install: "安装", upgrade: "升级", uninstall: "卸载", enable: "启用",
+            not_installed: "未安装", title: "插件商店", install: "安装", upgrade: "升级", uninstall: "卸载", enable: "启用",
             disable: "停用", open: "打开", homepage: "主页", installed: "已安装 {v}",
             state_running: "运行中", state_stopped: "已停止", state_crashed: "已崩溃", state_disabled: "已停用",
             needs_app: "需要 Ghost Proxifier {v} 或更高版本", busy: "等待 Ghost Proxifier…",
@@ -558,6 +558,14 @@
         icon.src = e.icon || "icons/plugin-default.svg";
         head.appendChild(icon);
         if (e.version) head.appendChild(el("span", "gs-version", "v" + e.version));
+        if (e.homepage) {
+            var link = el("a", "gs-link", t("homepage"));
+            link.href = e.homepage;
+            link.rel = "noopener noreferrer";
+            link.target = "_blank";
+            link.setAttribute("data-link", "homepage");
+            head.appendChild(link);
+        }
         li.appendChild(head);
         li.appendChild(el("h2", "gs-name", (s.lang === "zh" && e.name.zh) || e.name.en));
         var desc = (s.lang === "zh" && e.description.zh) || e.description.en;
@@ -579,8 +587,24 @@
             else if (lv === "expired") badge = t("expired");
         }
         if (badge) status = status ? status + " · " + badge : badge;
-        if (status) li.appendChild(el("p", lv === "expired" ? "gs-status is-expired" : "gs-status", status));
         var busy = !!pending[e.id];
+        function actionButton(action, primary) {
+            var label = (action === "install" && locked && e.trialDays > 0) ? t("try_install", {days:e.trialDays}) : t(action);
+            var b = el("button", "gs-btn" + (primary ? " is-primary" : ""), label);
+            b.type = "button";
+            b.setAttribute("data-action", action);
+            b.setAttribute("data-plugin-id", e.id);
+            b.disabled = busy;
+            return b;
+        }
+        if (status || shell) {
+            var meta = el("div", "gs-meta");
+            var line = el("span", "gs-status" + (lv === "expired" ? " is-expired" : ""), status || t("not_installed"));
+            line.title = line.textContent;
+            meta.appendChild(line);
+            if (acts.indexOf("upgrade") >= 0) meta.appendChild(actionButton("upgrade", false));
+            li.appendChild(meta);
+        }
         var n = busy ? { text: t("busy"), error: false } : notices[e.id];
         if (busy && notices[e.id]) n = notices[e.id];
         if (n) li.appendChild(el("p", "gs-card-notice" + (n.error ? " is-error" : ""), n.text));
@@ -637,29 +661,29 @@
         li.appendChild(plan);
 
         var box = el("div", "gs-actions");
+        var mainActions = acts.filter(function (action) { return action !== "upgrade"; });
+        mainActions.forEach(function (action, i) {
+            box.appendChild(actionButton(action, i === 0));
+        });
         if (locked) {
-            // Allow install (free trial) or normal lifecycle actions alongside purchase
-            acts.forEach(function (a, i) {
-                var label = (a === "install" && e.trialDays > 0) ? t("try_install", { days: e.trialDays }) : t(a);
-                var b = el("button", "gs-btn" + (i === 0 ? " is-primary" : ""), label);
-                b.type = "button";
-                b.setAttribute("data-action", a);
-                b.setAttribute("data-plugin-id", e.id);
-                b.disabled = busy;
-                box.appendChild(b);
-            });
-
             var startP = selectedTier || startingTier(e);
-            var buyLabel = lv === "expired" ? (t("renew") + " · " + (startP ? startP.price : ""))
-                         : (startP ? t("buy_starting", { price: startP.price }) : t("buy"));
-            var buy = el("a", "gs-btn" + (acts.length === 0 ? " is-primary" : "") + " gs-buy", buyLabel);
+            var buy = el("a", "gs-btn" + (acts.length === 0 ? " is-primary" : "") + " gs-buy", t(lv === "expired" ? "renew" : "buy"));
+            var price = el("span", "gs-buy-price");
+            buy.appendChild(price);
+            if (window.parent !== window) {
+                buy.setAttribute("aria-description", t("device_note"));
+                buy.setAttribute("data-hint", t("device_note"));
+            }
             buy.href = (startP && startP.checkoutUrl) || "#";
             buy.rel = "noopener noreferrer";
             buy.target = "_blank";
             buy.setAttribute("data-link", "buy");
             buy.setAttribute("data-plugin-id", e.id);
             function describeOrder(tier) {
-                if (tier) buy.setAttribute("data-order", ((s.lang === "zh" && e.name.zh) || e.name.en) +
+                if (!tier) return;
+                price.textContent = "· " + tier.price;
+                buy.setAttribute("aria-label", (lv === "expired" ? t("renew") : t("buy")) + " · " + tier.price);
+                buy.setAttribute("data-order", ((s.lang === "zh" && e.name.zh) || e.name.en) +
                     " · " + t("tier_" + tier.id) + " · " + tier.price);
             }
             describeOrder(startP);
@@ -675,35 +699,15 @@
                         item.el.classList.toggle("is-active", item === tb);
                     });
                     buy.href = tb.tier.checkoutUrl || "#";
-                    buy.textContent = lv === "expired" ? (t("renew") + " · " + tb.tier.price)
-                                                       : t("buy_starting", { price: tb.tier.price });
                     describeOrder(tb.tier);
                     if (!$("gsLocal").hidden) closeLocal();
                     if (wasActive && tb.tier.checkoutUrl) startCheckout(buy);
                 });
             });
-        } else {
-            acts.forEach(function (a, i) {
-                var b = el("button", "gs-btn" + (i === 0 ? " is-primary" : ""), t(a));
-                b.type = "button";
-                b.setAttribute("data-action", a);
-                b.setAttribute("data-plugin-id", e.id);
-                b.disabled = busy;
-                box.appendChild(b);
-            });
         }
         var footer = el("div", "gs-card-footer");
         footer.appendChild(box);
-        if (e.homepage) {
-            var link = el("a", "gs-link", t("homepage"));
-            link.href = e.homepage;
-            link.rel = "noopener noreferrer";
-            link.target = "_blank";
-            link.setAttribute("data-link", "homepage");
-            footer.appendChild(link);
-        }
         li.appendChild(footer);
-        if (locked && window.parent !== window) li.appendChild(el("p", "gs-copy-note", t("device_note")));
         return li;
     }
 
