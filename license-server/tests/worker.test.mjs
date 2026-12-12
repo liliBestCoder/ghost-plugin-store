@@ -283,3 +283,35 @@ test("review signs an append only after approval and fresh package verification"
   assert.ok(await crypto.subtle.verify(alg,pub,Buffer.from(data.latest.signature,"base64"),Buffer.from(data.latest.document)));
   assert.equal(DB.sqlite.prepare("SELECT count(*) n FROM operations_log").get().n,2);
 });
+
+test("public developer guide stays separate from admin access and approvals",async()=>{
+  const res=await admin.fetch(new Request("https://admin.test/apply"),{});
+  assert.equal(res.status,200);
+  const html=await res.text();
+  assert.match(html,/945138408/);
+  assert.match(html,/ghost-plugin\.json\.sig/);
+  assert.match(html,/dev-public\.b64/);
+  assert.ok(!html.includes("/api") && !html.includes("Bearer "));
+  new Function(html.match(/<script nonce="[^"]+">([\s\S]+?)<\/script>/)[1]);
+  const post=await admin.fetch(new Request("https://admin.test/apply",{method:"POST"}),{});
+  assert.equal(post.status,404);
+});
+
+test("review progress distinguishes registry publication from store visibility",async()=>{
+  const html=await (await admin.fetch(new Request("https://admin.test/"),{})).text();
+  const source=html.slice(html.indexOf("function stage("),html.indexOf("function decision("));
+  const stage=new Function(source+";return stage")();
+  const s={id:"com.test.first",repo:"owner/first"};
+  const r={snapshot:s,status:"approved",seq:6};
+  const reg={seq:5,plugins:[]};
+  assert.equal(stage(r,reg)[0],"已签名 · 待发布");
+  reg.seq=6;
+  reg.plugins.push({...s,status:"listed"});
+  assert.match(stage(r,reg)[0],/商店状态未知/);
+  reg.catalog=[];
+  assert.match(stage(r,reg)[0],/待同步/);
+  reg.catalog.push({id:s.id,homepage:"https://github.com/"+s.repo});
+  assert.equal(stage(r,reg)[0],"已上架");
+  reg.plugins[0].status="delisted";
+  assert.notEqual(stage(r,reg)[0],"已上架");
+});
