@@ -32,6 +32,12 @@
 
     var TEXT = {
         en: {
+            device_title: "Machine ID", device_view: "View machine ID",
+            device_help: "Paste this ID into the claim page from your order. Your license will be tied to this computer. The shop does not receive the ID.",
+            device_buy: "Copy and go to shop", device_copy: "Copy ID",
+            device_error: "Could not get the machine ID. Reopen the store in Ghost Proxifier and try again.",
+            device_manual: "Press Ctrl+C to copy the selected ID before continuing.",
+            device_continue: "I copied it, go to shop", device_done: "Done",
             standalone: "Open this store in Ghost Proxifier to install plugins.",
             title: "Plugins", install: "Install", upgrade: "Upgrade", uninstall: "Uninstall", enable: "Enable",
             disable: "Disable", open: "Open", homepage: "Homepage", installed: "Installed {v}",
@@ -76,6 +82,12 @@
             empty_search: "No matching plugins found."
         },
         zh: {
+            device_title: "本机机器码", device_view: "查看机器码",
+            device_help: "付款后，打开订单里的领码链接，粘贴这串机器码。首次领取后只能在本机使用。机器码不会传给链动小铺。",
+            device_buy: "复制并前往链动小铺", device_copy: "复制机器码",
+            device_error: "无法获取机器码，请在 Ghost Proxifier 内重新打开商店后重试。",
+            device_manual: "请按 Ctrl+C 手动复制选中的机器码，再继续。",
+            device_continue: "已复制，前往链动小铺", device_done: "完成",
             standalone: "请在 Ghost Proxifier 内打开商店以安装插件。",
             title: "插件商店", install: "安装", upgrade: "升级", uninstall: "卸载", enable: "启用",
             disable: "停用", open: "打开", homepage: "主页", installed: "已安装 {v}",
@@ -136,6 +148,7 @@
     var searchQuery = "";
     var pendingActivation = null;      // { pluginId, opId, at }
     var lastHeight = -1;
+    var pendingDevice = null, checkout = "", manualCopy = false;
     var wired = false;
 
     // ---- small pure helpers ------------------------------------------------------
@@ -240,7 +253,7 @@
 
     function post(msg) {
         if (!msg) return false;
-        sentLog.push(copy(msg));
+        if (msg.type !== "activate") sentLog.push(copy(msg));
         if (postOverride) { postOverride(msg, SHELL_ORIGIN); return true; }
         try { window.parent.postMessage(msg, SHELL_ORIGIN); } catch (e) { return false; }
         return true;
@@ -257,6 +270,11 @@
         if (!m || typeof m !== "object" || m.ch !== CHANNEL || m.v !== 1) return drop("bad_envelope");
         switch (m.type) {
         case "state": return onState(m);
+        case "machineId":
+            if (!pendingDevice || !isOpId(m.opId) || pendingDevice.opId !== m.opId ||
+                typeof m.value !== "string" || !/^[a-f0-9]{16}$/.test(m.value)) return drop("bad_payload");
+            pendingDevice.value = m.value;
+            return;
         case "accepted": return onAccepted(m);
         case "progress": return onProgress(m);
         case "result": return onResult(m);
@@ -302,6 +320,8 @@
             p.opId = m.opId;
             if (p.timer) { clearTimeout(p.timer); p.timer = null; }
             ops[m.opId] = m.id;
+        } else if (pendingDevice && pendingDevice.opId === null) {
+            pendingDevice.opId = m.opId;
         } else if (pendingActivation) {
             pendingActivation.opId = m.opId;
         } else {
@@ -333,6 +353,8 @@
             else notices[id] = { text: m.error === "network_failed" ? t("err_network")
                                         : m.error === "verify_failed" ? t("err_verify") : t("err_generic"), error: true };
             render();
+        } else if (pendingDevice && pendingDevice.opId === m.opId) {
+            deviceResult(m);
         } else if (pendingActivation && (!pendingActivation.opId || pendingActivation.opId === m.opId)) {
             var isOk = m.ok;
             var errCode = m.error;
@@ -466,6 +488,11 @@
         var notice = $("gsNotice");
         if (notice && notice.getAttribute("data-notice")) {
             notice.textContent = t(notice.getAttribute("data-notice"));
+        }
+        var machine = $("gsMachine");
+        if (machine) {
+            machine.hidden = window.parent === window;
+            machine.textContent = t("device_view");
         }
         var fAll = $("filterAll");
         if (fAll) fAll.textContent = t("filter_all");
@@ -637,7 +664,7 @@
                                                        : t("buy_starting", { price: tb.tier.price });
                     if (wasActive && tb.tier.checkoutUrl) {
                         if (window.parent !== window) {
-                            post(build.openLink(tb.tier.checkoutUrl));
+                            requestDevice(tb.tier.checkoutUrl);
                         } else {
                             window.open(tb.tier.checkoutUrl, "_blank", "noopener,noreferrer");
                         }
@@ -699,6 +726,7 @@
     }
 
     function openActivateModal(pluginId) {
+        if (pendingDevice) return;
         var modal = $("gsActivateModal");
         if (!modal) return;
         var s = state();
@@ -751,13 +779,63 @@
         post(env("activate", { license: key }));
     }
 
+    function requestDevice(url) {
+        if (pendingDevice || pendingActivation || !$("gsDevice")) return;
+        pendingDevice = { url: url, opId: null, value: "", timer: setTimeout(function () {
+            pendingDevice = null;
+            showNotice("device_error");
+        }, 60000) };
+        post(env("requestMachineId"));
+    }
+
+    function deviceResult(m) {
+        var request = pendingDevice;
+        clearTimeout(request.timer);
+        pendingDevice = null;
+        if (!m.ok && m.error === "user_cancelled") return;
+        if (!m.ok || !request.value) return showNotice("device_error");
+        checkout = request.url;
+        manualCopy = false;
+        $("gsDeviceTitle").textContent = t("device_title");
+        $("gsDeviceHelp").textContent = t("device_help");
+        $("gsDeviceId").value = request.value;
+        $("gsDeviceError").hidden = true;
+        $("gsDeviceGo").textContent = t(checkout ? "device_buy" : "device_copy");
+        $("gsDeviceCancel").textContent = t("dlg_activate_cancel");
+        $("gsDevice").showModal();
+        $("gsDeviceId").select();
+    }
+
+    function copyDevice() {
+        var field = $("gsDeviceId");
+        if (!$("gsDevice").open || !/^[0-9a-f]{16}$/.test(field.value)) return;
+        if (!manualCopy) {
+            field.focus();
+            field.select();
+            var copied = false;
+            // Embedded WebView may disallow async clipboard access. Keep the user gesture for openLink.
+            try { copied = document.execCommand("copy"); } catch (e) {}
+            if (!copied) {
+                $("gsDeviceError").textContent = t("device_manual");
+                $("gsDeviceError").hidden = false;
+                $("gsDeviceGo").textContent = t(checkout ? "device_continue" : "device_done");
+                manualCopy = true;
+                return;
+            }
+        }
+        var url = checkout;
+        $("gsDevice").close();
+        if (url) post(build.openLink(url));
+    }
+
     function onClick(ev) {
         var target = ev.target;
         var link = target && target.closest ? target.closest("a[data-link]") : null;
         if (link) {
             if (window.parent === window) return;
             ev.preventDefault();
-            post(build.openLink(link.href));
+            if (link.getAttribute("data-link") === "buy") requestDevice(link.href);
+            else post(build.openLink(link.href));
             return;
         }
         var btn = target && target.closest ? target.closest("button[data-action]") : null;
@@ -827,6 +905,15 @@
         var searchClear = $("gsSearchClear");
         if (searchClear) searchClear.addEventListener("click", onSearchClear);
 
+        if ($("gsDevice")) {
+            $("gsMachine").addEventListener("click", function () { requestDevice(""); });
+            $("gsDeviceGo").addEventListener("click", copyDevice);
+            $("gsDeviceCancel").addEventListener("click", function () { $("gsDevice").close(); });
+            $("gsDevice").addEventListener("close", function () {
+                checkout = "";
+                $("gsDeviceId").value = "";
+            });
+        }
         var modalClose = $("gsModalClose");
         if (modalClose) modalClose.addEventListener("click", closeActivateModal);
         var modalCancel = $("gsModalCancel");

@@ -1,5 +1,4 @@
 import { renderClaimPage } from "./claim.js";
-import { redeem } from "./voucher.js";
 import { checkRateLimit } from "./pool.js";
 import { timingSafeEqual } from "./crypto.js";
 
@@ -12,7 +11,7 @@ export function createWorker(deps = {}) {
     async fetch(request, env) {
       const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
       const now = deps.nowSec ?? Math.floor(Date.now() / 1000);
-      if (path === "/health") return json({ ok: true, mode: "ldxp-voucher-v1" });
+      if (path === "/health") return json({ ok: true, mode: "ldxp-machine-v2" });
       if (path === "/" || path === "/claim") return renderClaimPage();
       if (path === "/api/admin/stock" && request.method === "GET") {
         if (!env.ADMIN_IMPORT_TOKEN || !timingSafeEqual(request.headers.get("Authorization"), "Bearer " + env.ADMIN_IMPORT_TOKEN)) {
@@ -36,11 +35,11 @@ export function createWorker(deps = {}) {
           return json({ ok: false, message: "请求过多，请稍后再试。" }, 429);
         }
         const body = await request.json().catch(() => null);
-        const token = typeof body?.token === "string" ? body.token.trim() : "";
-        const result = await redeem(env.DB, token, now, deps.root, body?.preview === true);
-        if (result.error === "invalid") return json({ ok: false, message: "请检查链动小铺订单中的完整兑换码。" }, 400);
-        if (result.error || !result.order) return json({ ok: false, message: "该卡暂时无法领取，请联系店铺处理。" }, 409);
-        return json({ ok: true, ...result });
+        const { token, machineId, preview } = body || {};
+        return await env.SIGNER.fetch("https://internal/claim", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, machineId, preview })
+        });
       } catch {
         return json({ ok: false, message: "暂时无法领取，请稍后重试或联系店铺。" }, 503);
       }

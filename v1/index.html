@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ghost Proxifier plugins</title>
-<link rel="stylesheet" href="store.css">
-<script src="store.js" defer></script>
+<link rel="stylesheet" href="store.css?v=20261212-2">
+<script src="store.js?v=20261212-2" defer></script>
 </head>
 <body>
 <header class="gs-header">
@@ -15,6 +15,7 @@
     <div class="gs-heading-left">
       <h1 id="gsTitle">Plugins</h1>
       <span id="gsCount" class="gs-count"></span>
+      <button type="button" class="gs-btn" id="gsMachine" hidden>Machine ID</button>
     </div>
     <div class="gs-controls">
       <nav class="gs-filters" id="gsFilters" aria-label="Plugin filter">
@@ -37,6 +38,18 @@
   <ul id="gsCatalog" class="gs-catalog" aria-labelledby="gsTitle"></ul>
   <p id="gsEmpty" class="gs-empty" hidden></p>
 </main>
+<dialog id="gsDevice" class="gs-modal-dialog" aria-labelledby="gsDeviceTitle">
+  <div class="gs-modal-header"><h2 id="gsDeviceTitle" class="gs-modal-title"></h2></div>
+  <div class="gs-modal-body">
+    <label class="gs-modal-label" for="gsDeviceId" id="gsDeviceHelp"></label>
+    <input readonly class="gs-license-textarea" id="gsDeviceId" autocomplete="off" spellcheck="false">
+    <p id="gsDeviceError" class="gs-modal-error" role="alert" hidden></p>
+  </div>
+  <div class="gs-modal-footer">
+    <button type="button" class="gs-btn gs-btn-secondary" id="gsDeviceCancel"></button>
+    <button type="button" class="gs-btn gs-btn-primary" id="gsDeviceGo"></button>
+  </div>
+</dialog>
 <div id="gsActivateModal" class="gs-modal-backdrop" hidden>
   <div class="gs-modal-dialog" role="dialog" aria-labelledby="gsModalTitle" aria-modal="true">
     <div class="gs-modal-header">

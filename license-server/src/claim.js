@@ -246,10 +246,10 @@ export function renderClaimPage() {
     <div class="card">
       <div class="brand">
         <h1>Ghost Proxifier 授权码提取</h1>
-        <span class="badge">官方离线许可</span>
+        <span class="badge">单机许可</span>
       </div>
       <p class="sub">
-        打开链动小铺订单中的领码链接，点击「提取授权码」开始计时。再次领取会显示原授权码，到期日不变。
+        首次提取时绑定一台电脑并开始计时。用原兑换码和同一机器码可找回授权，到期日不变。
       </p>
 
       <form id="claimForm">
@@ -263,14 +263,20 @@ export function renderClaimPage() {
             placeholder="粘贴领码链接或 GP- 开头的兑换码"
             required
           />
+        </div>
+        <div class="hint">可粘贴完整领码链接或 # 后的兑换码。请勿分享给他人。</div>
+        <label for="machine" style="margin-top:16px">使用插件的电脑 · 机器码</label>
+        <div class="row">
+          <input id="machine" type="text" required autocomplete="off" spellcheck="false" autocapitalize="off"
+            placeholder="粘贴 16 位机器码" />
           <button id="submitBtn" type="submit">提取授权码</button>
         </div>
         <div class="hint">
-          可粘贴完整领码链接或 # 后的兑换码。请勿将链接或兑换码分享给他人。
+          打开 Ghost Proxifier → 插件中心 → 商店 → 查看机器码，确认后复制。绑定后无法自行换机。
         </div>
       </form>
 
-      <div id="errBox" class="msg err" role="alert"></div>
+      <div id="errBox" class="msg err" style="display:none" role="alert"></div>
 
       <div id="resultBox" class="result">
         <div class="res-head">
@@ -285,7 +291,7 @@ export function renderClaimPage() {
         </div>
         <textarea id="licenseKey" readonly></textarea>
         <div class="actions">
-          <span id="copyTip" class="copy-tip">离线签名授权码，客户端本地验签生效</span>
+          <span id="copyTip" class="copy-tip">单机授权码，客户端本地验签生效</span>
           <button id="copyBtn" type="button" class="btn-ghost">一键复制授权码</button>
         </div>
       </div>
@@ -295,7 +301,7 @@ export function renderClaimPage() {
         <ol>
           <li>打开 <strong>Ghost Proxifier</strong>，进入左侧「<strong>插件中心</strong>」。</li>
           <li>在「商店」页面右上角点击「<strong>输入许可</strong>」（或在「设置 → 授权」中打开激活框）。</li>
-          <li>粘贴上方整段授权码并确认，客户端将立即离线验签并解锁插件（不绑机、无需联网复核）。</li>
+          <li>粘贴上方整段授权码并确认，客户端将立即离线验签并解锁插件（仅限绑定的电脑）。</li>
         </ol>
       </div>
     </div>
@@ -308,6 +314,11 @@ export function renderClaimPage() {
   <script>
     const form = document.getElementById("claimForm");
     const input = document.getElementById("token");
+    const machine = document.getElementById("machine");
+    machine.addEventListener("input", () => {
+      resultBox.classList.remove("show");
+      licenseKeyEl.value = "";
+    });
     const submitBtn = document.getElementById("submitBtn");
     const errBox = document.getElementById("errBox");
     const resultBox = document.getElementById("resultBox");
@@ -335,18 +346,18 @@ export function renderClaimPage() {
       }
     }
 
-    async function doClaim(token) {
+    async function doClaim(token, machineId) {
       errBox.style.display = "none";
       resultBox.classList.remove("show");
       licenseKeyEl.value = "";
       submitBtn.disabled = true;
-      input.disabled = true;
+      machine.disabled = input.disabled = true;
       submitBtn.textContent = "查询中...";
       try {
         const resp = await fetch("/api/claim", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token })
+          body: JSON.stringify({ token, machineId })
         });
         const data = await resp.json().catch(() => null);
         if (!resp.ok || !data || !data.ok) {
@@ -362,12 +373,12 @@ export function renderClaimPage() {
         document.getElementById("mLicenseId").textContent = o.licenseId;
         document.getElementById("mExpires").textContent = formatLocalDate(o.expiresAt, o.expiresAtIso);
         licenseKeyEl.value = o.licenseKey;
-        copyTip.textContent = "请妥善保存，也随时可用同一兑换码再次查询";
+        copyTip.textContent = "可用原兑换码和同一机器码找回";
         resultBox.classList.add("show");
       } catch {
         showError("网络请求失败，请检查网络连接后重试。");
       } finally {
-        input.disabled = false;
+        machine.disabled = input.disabled = false;
         submitBtn.disabled = false;
         submitBtn.textContent = "提取授权码";
       }
@@ -377,7 +388,11 @@ export function renderClaimPage() {
       e.preventDefault();
       const val = input.value.trim();
       if (!val) return showError("请输入链动小铺兑换码。");
-      doClaim(val.split("#").pop().trim());
+      const id = machine.value.trim().toLowerCase();
+      if (!/^[a-f0-9]{16}$/.test(id)) return showError("请复制完整的 16 位机器码。");
+      if (confirm("请核对机器码 " + id + "。首次领取后只能在这台电脑上使用，确认继续？")) {
+        doClaim(val.split("#").pop().trim(), id);
+      }
     });
 
     copyBtn.addEventListener("click", async () => {

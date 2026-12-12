@@ -1,0 +1,14 @@
+{
+  "workers_dev": false,
+  "main": "src/signer.js",
+  "compatibility_date": "2026-10-20",
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ghost-licenses",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+    }
+  ],
+  "name": "ghost-license-signer"
+}

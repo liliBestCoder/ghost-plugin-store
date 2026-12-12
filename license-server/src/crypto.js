@@ -61,7 +61,7 @@ export function parseUtcIsoSeconds(iso) {
 
 const pubKeyCache = new Map();
 
-async function importP256PublicKey(pubB64) {
+export async function importP256PublicKey(pubB64 = OFFICIAL_ROOT_PUBKEY_B64) {
   const keyText = (pubB64 || OFFICIAL_ROOT_PUBKEY_B64).trim();
   if (pubKeyCache.has(keyText)) return pubKeyCache.get(keyText);
   const rawXY = base64ToBytes(keyText);

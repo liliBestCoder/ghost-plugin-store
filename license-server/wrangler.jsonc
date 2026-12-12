@@ -3,6 +3,8 @@
   "name": "ghost-license-server",
   "main": "src/index.js",
   "compatibility_date": "2026-10-20",
+  "preview_urls": false,
+  "services": [{ "binding": "SIGNER", "service": "ghost-license-signer" }],
   "vars": { "CLAIM_RATE_LIMIT_PER_MIN": "20" },
   "d1_databases": [
     {

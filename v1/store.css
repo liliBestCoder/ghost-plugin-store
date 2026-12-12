@@ -312,3 +312,9 @@ html[data-mode="light"] .gs-plan-trial {
     .gs-filter-btn { padding: 2px 7px; font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .gs-card, .gs-btn, .gs-buy-tier { transition: none; } }
+
+#gsDevice { padding: 0; color: var(--text); max-width: min(440px, 92vw); }
+#gsDevice:not([open]) { display: none; }
+#gsDevice::backdrop { background: rgba(0,0,0,.60); }
+#gsDeviceHelp { line-height: 1.6; }
+#gsDeviceId { font-size: 18px; letter-spacing: .09em; padding: 12px; text-align: center; }
