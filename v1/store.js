@@ -32,6 +32,11 @@
 
     var TEXT = {
         en: {
+            web_confirm: "Confirm purchase", web_go: "Go to shop",
+            web_help: "After payment, open the claim link in your order. On the computer you want to license, open Ghost Proxifier → Plugin Center → Store → View machine ID. Paste the ID on the claim page to bind the license to that computer.",
+            device_note: "Confirm to copy your machine ID and open the shop.",
+            device_copied: "Machine ID copied.", device_reopen: "Open shop again",
+            device_paste: "Paste your machine ID into the claim link from your order.",
             device_title: "Machine ID", device_view: "View machine ID",
             device_help: "Paste this ID into the claim page from your order. Your license will be tied to this computer. The shop does not receive the ID.",
             device_buy: "Copy and go to shop", device_copy: "Copy ID",
@@ -82,6 +87,11 @@
             empty_search: "No matching plugins found."
         },
         zh: {
+            web_confirm: "确认购买", web_go: "前往链动小铺",
+            web_help: "付款后，打开订单里的领码链接。在要使用插件的电脑上，进入 Ghost Proxifier → 插件中心 → 商店 → 查看机器码。粘贴到领码页后，授权将绑定这台电脑。",
+            device_note: "确认后将复制机器码并前往链动小铺。",
+            device_copied: "机器码已复制。", device_reopen: "重新打开链动小铺",
+            device_paste: "付款后，请将机器码粘贴到订单里的领码页。",
             device_title: "本机机器码", device_view: "查看机器码",
             device_help: "付款后，打开订单里的领码链接，粘贴这串机器码。首次领取后只能在本机使用。机器码不会传给链动小铺。",
             device_buy: "复制并前往链动小铺", device_copy: "复制机器码",
@@ -218,7 +228,7 @@
         try { q = new URLSearchParams(window.location.search); } catch (e) { q = new URLSearchParams(""); }
         return {
             app: isVersion(q.get("app")) ? q.get("app") : "",
-            lang: q.get("lang") === "zh" ? "zh" : "en",
+            lang: q.get("lang") === "zh" || (!q.has("lang") && typeof navigator !== "undefined" && /^zh/i.test(navigator.language)) ? "zh" : "en",
             mode: q.get("mode") === "light" ? "light" : "dark"
         };
     }
@@ -648,6 +658,11 @@
             buy.target = "_blank";
             buy.setAttribute("data-link", "buy");
             buy.setAttribute("data-plugin-id", e.id);
+            function describeOrder(tier) {
+                if (tier) buy.setAttribute("data-order", ((s.lang === "zh" && e.name.zh) || e.name.en) +
+                    " · " + t("tier_" + tier.id) + " · " + tier.price);
+            }
+            describeOrder(startP);
             box.appendChild(buy);
 
             tierButtons.forEach(function (tb) {
@@ -662,13 +677,9 @@
                     buy.href = tb.tier.checkoutUrl || "#";
                     buy.textContent = lv === "expired" ? (t("renew") + " · " + tb.tier.price)
                                                        : t("buy_starting", { price: tb.tier.price });
-                    if (wasActive && tb.tier.checkoutUrl) {
-                        if (window.parent !== window) {
-                            requestDevice(tb.tier.checkoutUrl);
-                        } else {
-                            window.open(tb.tier.checkoutUrl, "_blank", "noopener,noreferrer");
-                        }
-                    }
+                    describeOrder(tb.tier);
+                    if (!$("gsLocal").hidden) closeLocal();
+                    if (wasActive && tb.tier.checkoutUrl) startCheckout(buy);
                 });
             });
         } else {
@@ -692,6 +703,7 @@
             footer.appendChild(link);
         }
         li.appendChild(footer);
+        if (locked && window.parent !== window) li.appendChild(el("p", "gs-copy-note", t("device_note")));
         return li;
     }
 
@@ -699,6 +711,10 @@
         var list = $("gsCatalog");
         if (!list) return;
         var s = state();
+        if ($("gsLocal") && list.contains($("gsLocal"))) {
+            closeLocal();
+            $("gsNotice").parentNode.appendChild($("gsLocal"));
+        }
         while (list.firstChild) list.removeChild(list.firstChild);
         var visible = filteredEntries();
         visible.forEach(function (e) { list.appendChild(renderEntry(e, s)); });
@@ -779,9 +795,32 @@
         post(env("activate", { license: key }));
     }
 
-    function requestDevice(url) {
-        if (pendingDevice || pendingActivation || !$("gsDevice")) return;
-        pendingDevice = { url: url, opId: null, value: "", timer: setTimeout(function () {
+    function closeLocal() {
+        $("gsLocal").hidden = true;
+        $("gsLocalId").value = "";
+        checkout = "";
+        manualCopy = false;
+        reportHeight();
+    }
+
+    function startCheckout(link) {
+        var url = link.href;
+        if (!/^https:\/\/wzyp\.cn\/item\/[A-Za-z0-9_-]{1,64}$/.test(url)) return showNotice("device_error");
+        if (window.parent !== window) return requestDevice(url, link.closest(".gs-card"));
+        // Ordinary browsers have no Ghost bridge. The ID is only needed after checkout.
+        $("gsDeviceTitle").textContent = t("web_confirm");
+        $("gsOrder").textContent = link.getAttribute("data-order") || "";
+        $("gsDeviceHelp").textContent = t("web_help");
+        $("gsDeviceGo").textContent = t("web_go");
+        $("gsDeviceGo").href = url;
+        $("gsDeviceCancel").textContent = t("dlg_activate_cancel");
+        $("gsDevice").showModal();
+    }
+
+    function requestDevice(url, card) {
+        if (pendingDevice || pendingActivation || window.parent === window) return;
+        closeLocal();
+        pendingDevice = { url: url, card: card, opId: null, value: "", timer: setTimeout(function () {
             pendingDevice = null;
             showNotice("device_error");
         }, 60000) };
@@ -794,48 +833,65 @@
         pendingDevice = null;
         if (!m.ok && m.error === "user_cancelled") return;
         if (!m.ok || !request.value) return showNotice("device_error");
+        // Ghost already showed its own consent dialog. Keep recovery controls inline.
+        var target = request.card && request.card.isConnected ? request.card : $("gsNotice").parentNode;
+        target.appendChild($("gsLocal"));
         checkout = request.url;
-        manualCopy = false;
-        $("gsDeviceTitle").textContent = t("device_title");
-        $("gsDeviceHelp").textContent = t("device_help");
-        $("gsDeviceId").value = request.value;
-        $("gsDeviceError").hidden = true;
-        $("gsDeviceGo").textContent = t(checkout ? "device_buy" : "device_copy");
-        $("gsDeviceCancel").textContent = t("dlg_activate_cancel");
-        $("gsDevice").showModal();
-        $("gsDeviceId").select();
+        $("gsLocal").hidden = false;
+        $("gsLocalId").hidden = false;
+        $("gsLocalId").value = request.value;
+        $("gsLocalId").setAttribute("aria-label", t("device_title"));
+        $("gsLocalClose").setAttribute("aria-label", t("device_done"));
+        $("gsLocalHelp").textContent = t("device_help");
+        $("gsLocalGo").textContent = t(checkout ? "device_buy" : "device_copy");
+        if (checkout) copyDevice(true);
+        reportHeight();
     }
 
-    function copyDevice() {
-        var field = $("gsDeviceId");
-        if (!$("gsDevice").open || !/^[0-9a-f]{16}$/.test(field.value)) return;
+    function copyDevice(automatic) {
+        var field = $("gsLocalId");
+        if ($("gsLocal").hidden) return;
         if (!manualCopy) {
-            field.focus();
+            if (!/^[0-9a-f]{16}$/.test(field.value)) return;
+            field.focus({ preventScroll: true });
             field.select();
             var copied = false;
-            // Embedded WebView may disallow async clipboard access. Keep the user gesture for openLink.
             try { copied = document.execCommand("copy"); } catch (e) {}
             if (!copied) {
-                $("gsDeviceError").textContent = t("device_manual");
-                $("gsDeviceError").hidden = false;
-                $("gsDeviceGo").textContent = t(checkout ? "device_continue" : "device_done");
-                manualCopy = true;
+                // Some WebViews need a fresh click inside the iframe. Never open the shop prematurely.
+                if (!automatic) {
+                    manualCopy = true;
+                    $("gsLocalHelp").textContent = t("device_manual");
+                    $("gsLocalGo").textContent = t(checkout ? "device_continue" : "device_done");
+                }
                 return;
             }
         }
+        if (!checkout) {
+            if (manualCopy) return closeLocal();
+            $("gsLocalHelp").textContent = t("device_copied");
+            return;
+        }
         var url = checkout;
-        $("gsDevice").close();
-        if (url) post(build.openLink(url));
+        $("gsLocalHelp").textContent = t("device_paste");
+        $("gsLocalGo").textContent = t("device_reopen");
+        field.hidden = true;
+        field.value = "";
+        manualCopy = true;
+        post(build.openLink(url));
     }
 
     function onClick(ev) {
         var target = ev.target;
         var link = target && target.closest ? target.closest("a[data-link]") : null;
         if (link) {
-            if (window.parent === window) return;
-            ev.preventDefault();
-            if (link.getAttribute("data-link") === "buy") requestDevice(link.href);
-            else post(build.openLink(link.href));
+            if (link.getAttribute("data-link") === "buy") {
+                ev.preventDefault();
+                startCheckout(link);
+            } else if (window.parent !== window) {
+                ev.preventDefault();
+                post(build.openLink(link.href));
+            }
             return;
         }
         var btn = target && target.closest ? target.closest("button[data-action]") : null;
@@ -907,12 +963,11 @@
 
         if ($("gsDevice")) {
             $("gsMachine").addEventListener("click", function () { requestDevice(""); });
-            $("gsDeviceGo").addEventListener("click", copyDevice);
+            $("gsLocalGo").addEventListener("click", function () { copyDevice(false); });
+            $("gsLocalClose").addEventListener("click", closeLocal);
+            $("gsDeviceGo").addEventListener("click", function () { $("gsDevice").close(); });
             $("gsDeviceCancel").addEventListener("click", function () { $("gsDevice").close(); });
-            $("gsDevice").addEventListener("close", function () {
-                checkout = "";
-                $("gsDeviceId").value = "";
-            });
+            window.addEventListener("pagehide", closeLocal);
         }
         var modalClose = $("gsModalClose");
         if (modalClose) modalClose.addEventListener("click", closeActivateModal);

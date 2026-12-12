@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import fs from "node:fs";
 
-function store(copyOK = true) {
+function store(copyOK = true, standalone = false) {
   const sent = [], nodes = {};
   const html = fs.readFileSync(new URL("../../v1/index.html", import.meta.url), "utf8");
   function element() {
     return {
       addEventListener(k, fn) { this[k] = fn; },
-      getAttribute() { return null; }, setAttribute() {},
+      getAttribute() { return null; }, setAttribute() {}, appendChild() {},
       focus() {}, select() {}, showModal() { this.open = true; },
       close() { this.open = false; }
     };
@@ -19,6 +19,8 @@ function store(copyOK = true) {
     if (type === "close") this.close = function() { this.open = false; fn(); };
   };
   const window = { parent: {postMessage(m) { sent.push(m); }}, location: {search:"?lang=zh"}, addEventListener() {} };
+  if (standalone) window.parent = window;
+  nodes.gsNotice.parentNode = element();
   const document = {documentElement: element(), getElementById: id=>nodes[id], execCommand:()=>copyOK};
   const source = fs.readFileSync(new URL("../../v1/store.js",import.meta.url), "utf8");
   vm.runInNewContext(source, {window, document, URLSearchParams, URL, setTimeout, clearTimeout,
@@ -26,7 +28,9 @@ function store(copyOK = true) {
   const page = window.ghostStorePage;
   const message = (type,extra={},origin=page.SHELL_ORIGIN)=>page.handleMessage({
     origin,source:window.parent,data:{ch:page.CHANNEL,v:1,type,opId:"operation-1",...extra}});
-  const buy = href=>nodes.gsCatalog.click({target:{closest:()=>({getAttribute:()=>"buy",href})},preventDefault(){}});
+  const buy = href=>nodes.gsCatalog.click({target:{closest:()=>({
+    getAttribute:k=>k==="data-link"?"buy":"PAT · 1 month",href,closest:()=>null
+  })},preventDefault(){}});
   return {sent,nodes,message,buy};
 }
 
@@ -40,11 +44,10 @@ test("purchase sends only the original checkout URL after consent and copy", ()=
   message("machineId",{value:"f".repeat(16),opId:"other"});
   message("machineId",{value:"a".repeat(16)});
   message("result",{ok:true});
-  assert.equal(nodes.gsDeviceId.value,"a".repeat(16));
-  assert.equal(sent.at(-1).type,"requestMachineId");
-  nodes.gsDeviceGo.click();
-  assert.equal(sent.at(-1).url,url);
-  assert.equal(nodes.gsDeviceId.value,"");
+  assert.ok(!nodes.gsDevice.open);
+  assert.equal(sent.filter(m=>m.type==="openLink").length,1);
+  assert.equal(sent.find(m=>m.type==="openLink").url,url);
+  assert.equal(nodes.gsLocalId.value,"");
   assert.ok(!JSON.stringify(sent).includes("a".repeat(16)));
 });
 
@@ -58,10 +61,35 @@ test("cancellation, manual copy and machine-only view keep the shop closed", ()=
   message("accepted");
   message("machineId",{value:"a".repeat(16)});
   message("result",{ok:true});
-  nodes.gsDeviceGo.click();
-  assert.equal(nodes.gsDeviceError.hidden,false);
-  assert.ok(nodes.gsDevice.open);
-  nodes.gsDeviceGo.click();
-  assert.ok(!nodes.gsDevice.open);
+  nodes.gsLocalGo.click();
+  assert.ok(!nodes.gsDevice.open && !nodes.gsLocal.hidden);
+  nodes.gsLocalGo.click();
+  assert.ok(nodes.gsLocal.hidden);
   assert.ok(!sent.some(m=>m.type==="openLink"));
+});
+
+test("browser checkout shows one explanation and never requests a local machine ID", ()=>{
+  const {sent,nodes,buy} = store(false,true);
+  buy("https://wzyp.cn/item/example");
+  assert.ok(nodes.gsDevice.open);
+  assert.equal(nodes.gsOrder.textContent,"PAT · 1 month");
+  assert.equal(nodes.gsDeviceGo.href,"https://wzyp.cn/item/example");
+  nodes.gsDeviceCancel.click();
+  assert.ok(!nodes.gsDevice.open);
+  assert.ok(!sent.some(m=>m.type==="requestMachineId"));
+});
+
+test("embedded copy failure keeps the ID inline until the user confirms manual copy", ()=>{
+  const {sent,nodes,buy,message} = store(false);
+  buy("https://wzyp.cn/item/example");
+  message("accepted");
+  message("machineId",{value:"a".repeat(16)});
+  message("result",{ok:true});
+  assert.ok(!nodes.gsDevice.open && !nodes.gsLocal.hidden);
+  assert.equal(nodes.gsLocalId.value,"a".repeat(16));
+  nodes.gsLocalGo.click();
+  assert.ok(!sent.some(m=>m.type==="openLink"));
+  nodes.gsLocalGo.click();
+  assert.equal(sent.at(-1).url,"https://wzyp.cn/item/example");
+  assert.equal(nodes.gsLocalId.value,"");
 });

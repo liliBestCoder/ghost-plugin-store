@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ghost Proxifier plugins</title>
-<link rel="stylesheet" href="store.css?v=20261212-2">
-<script src="store.js?v=20261212-2" defer></script>
+<link rel="stylesheet" href="store.css?v=20261212-3">
+<script src="store.js?v=20261212-3" defer></script>
 </head>
 <body>
 <header class="gs-header">
@@ -38,16 +38,23 @@
   <ul id="gsCatalog" class="gs-catalog" aria-labelledby="gsTitle"></ul>
   <p id="gsEmpty" class="gs-empty" hidden></p>
 </main>
-<dialog id="gsDevice" class="gs-modal-dialog" aria-labelledby="gsDeviceTitle">
+<section id="gsLocal" aria-label="Machine ID" hidden>
+  <p class="gs-local-help" id="gsLocalHelp" role="status"></p>
+  <input readonly id="gsLocalId" autocomplete="off" spellcheck="false" aria-label="Machine ID">
+  <div class="gs-actions">
+    <button type="button" class="gs-btn is-primary" id="gsLocalGo"></button>
+    <button type="button" class="gs-btn" id="gsLocalClose">&times;</button>
+  </div>
+</section>
+<dialog id="gsDevice" class="gs-modal-dialog" aria-labelledby="gsDeviceTitle" aria-describedby="gsDeviceHelp">
   <div class="gs-modal-header"><h2 id="gsDeviceTitle" class="gs-modal-title"></h2></div>
   <div class="gs-modal-body">
-    <label class="gs-modal-label" for="gsDeviceId" id="gsDeviceHelp"></label>
-    <input readonly class="gs-license-textarea" id="gsDeviceId" autocomplete="off" spellcheck="false">
-    <p id="gsDeviceError" class="gs-modal-error" role="alert" hidden></p>
+    <p id="gsOrder" class="gs-modal-plugin-name"></p>
+    <p id="gsDeviceHelp" class="gs-modal-label"></p>
   </div>
   <div class="gs-modal-footer">
     <button type="button" class="gs-btn gs-btn-secondary" id="gsDeviceCancel"></button>
-    <button type="button" class="gs-btn gs-btn-primary" id="gsDeviceGo"></button>
+    <a class="gs-btn is-primary" id="gsDeviceGo" target="_blank" rel="noopener noreferrer"></a>
   </div>
 </dialog>
 <div id="gsActivateModal" class="gs-modal-backdrop" hidden>

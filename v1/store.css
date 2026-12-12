@@ -316,5 +316,13 @@ html[data-mode="light"] .gs-plan-trial {
 #gsDevice { padding: 0; color: var(--text); max-width: min(440px, 92vw); }
 #gsDevice:not([open]) { display: none; }
 #gsDevice::backdrop { background: rgba(0,0,0,.60); }
-#gsDeviceHelp { line-height: 1.6; }
-#gsDeviceId { font-size: 18px; letter-spacing: .09em; padding: 12px; text-align: center; }
+#gsDeviceHelp { margin: 0; font-size: 13px; line-height: 1.7; }
+#gsOrder { font-size: 15px; }
+#gsLocal { margin-top: 10px; padding: 10px; background: var(--badge); border-radius: 8px; max-width: 420px; }
+#gsLocalId { width: 100%; font: 600 14px/1.5 Consolas, monospace; color: var(--text);
+    background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px;
+    margin: 0 0 8px; text-align: center; user-select: text; }
+.gs-local-help { color: var(--text); font-size: 12px; margin: 0 0 8px; line-height: 1.6; }
+.gs-copy-note { font-size: 11px; margin: 8px 0 0; line-height: 1.5; color: var(--muted); }
+#gsLocalGo { flex: 1; white-space: normal; }
+#gsLocalClose { font-size: 16px; padding: 2px 9px; }
