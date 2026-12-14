@@ -1,10 +1,19 @@
 // Deliberately separate from the bridge, licensing and the site's visitor tracking.
 (function () {
     "use strict";
-    var toggle = document.getElementById("gsAnalytics");
-    if (!toggle) return;
     var storageKey = "ghost-store.stats.v1";
-    var visitor = "";
+    var browser = window.navigator || {};
+    if (browser.globalPrivacyControl || browser.doNotTrack === "1" || window.doNotTrack === "1") {
+        try { window.localStorage.removeItem(storageKey); } catch (_) {}
+        return;
+    }
+    var visitor = readVisitor();
+    if (!visitor) {
+        try { visitor = "store-" + window.crypto.randomUUID(); }
+        catch (_) { return; }
+        // If the WebView blocks storage, the ID lasts only for this document.
+        try { window.localStorage.setItem(storageKey, visitor); } catch (_) {}
+    }
     var visible = !window.IntersectionObserver;
     var counted = false;
 
@@ -42,24 +51,6 @@
         send("$pageview", {});
     }
 
-    function sync() {
-        visitor = readVisitor();
-        toggle.checked = !!visitor;
-        pageview();
-    }
-    toggle.addEventListener("change", function () {
-        visitor = "";
-        try {
-            if (toggle.checked) visitor = "store-" + window.crypto.randomUUID();
-            if (visitor) window.localStorage.setItem(storageKey, visitor);
-            else window.localStorage.removeItem(storageKey);
-        } catch (_) { /* Storage may be blocked in a third-party iframe. */ }
-        toggle.checked = !!visitor;
-        pageview();
-    });
-    window.addEventListener("storage", function (e) {
-        if (e.key === storageKey || e.key === null) sync();
-    });
     document.addEventListener("visibilitychange", pageview);
     // The host hides and reuses the same iframe when switching store tabs.
     if (window.IntersectionObserver) {
@@ -81,6 +72,5 @@
             }
         }
     };
-    sync();
-    document.getElementById("gsAnalyticsLabel").hidden = false;
+    pageview();
 })();

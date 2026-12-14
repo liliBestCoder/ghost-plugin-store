@@ -491,10 +491,6 @@
         var s = state();
         document.documentElement.lang = s.lang === "zh" ? "zh-CN" : "en";
         document.documentElement.setAttribute("data-mode", s.theme);
-        var analyticsText = $("gsAnalyticsText");
-        if (analyticsText) analyticsText.textContent = s.lang === "zh"
-            ? "允许 PostHog 匿名统计商店访问、安装和购买点击（含插件名与套餐）"
-            : "Allow anonymous PostHog counts of store visits and install/buy clicks, including plugin and plan.";
         var title = $("gsTitle");
         if (title) title.textContent = t("title");
         var notice = $("gsNotice");

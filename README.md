@@ -8,7 +8,7 @@
 |---|---|
 | `v1/index.html` | 骨架。CSP 在 `<meta>` 里：`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://t.ghostproxifier.com/capture/`。没有内联脚本、没有内联样式 |
 | `v1/store.js` | 商店展示与客户端桥，暴露 `window.ghostStorePage` |
-| `v1/analytics.js` | 可选的商店访问与点击统计，不加载外部 SDK |
+| `v1/analytics.js` | 商店访问与点击统计，不加载外部 SDK |
 | `v1/store.css` | 响应式卡片布局、深色/浅色主题，只用系统字体 |
 | `v1/icons/` | 同源插件图标与缺失或加载失败时的默认图标 |
 | `v1/catalog.json` | 展示用目录：`{v:1, plugins:[{id, version?, minAppVersion?, name:{en, zh?}, description?, homepage?, icon?, paid?, pricing?}]}`。付费插件可带 `paid:true` 与 `pricing:{currency, tiers:[{id: month|quarter|year, amount, price, checkoutUrl}]}`，其中 `checkoutUrl` 是发布者在链动小铺后台生成的结账链接，客户端内点「购买」后确认复制机器码，再打开结账链接。**只用于显示**——装什么、装哪个版本永远由 Ghost 自己验过签的注册表决定，与这份文件无关 |
@@ -37,7 +37,7 @@
    - `Content-Security-Policy: frame-ancestors http://127.0.0.1:23551`（`<meta>` 里的 CSP 设不了 `frame-ancestors`，必须是响应头；这里补的是 `frame-ancestors` 一条，不放宽 `<meta>` 已有的 `default-src`/`script-src`/`style-src`/`img-src`/`connect-src`）
    - `Referrer-Policy: no-referrer`
    - `X-Content-Type-Options: nosniff`
-4. 不设 cookie、不加载第三方脚本。默认不发送统计请求。用户主动勾选商店顶部的统计选项后，仅通过下述固定代理发送事件。
+4. 不设 cookie、不加载第三方脚本。商店默认仅通过下述固定代理发送访问和点击事件。
 5. `catalog.json` 与注册表同步：注册表下架或吊销的插件，目录里也要撤掉（撤不撤不影响安全——壳会拒——但会让用户看到一个点了就失败的按钮）。
 
 **GitHub Pages 设不了自定义响应头，因此本仓库不启用 Pages。** 部署走 Cloudflare Pages 或 Netlify，两者都认根目录下的 `_headers` 文件（格式相同）：
@@ -49,15 +49,15 @@
   X-Content-Type-Options: nosniff
 ```
 
-## 可选的商店统计
+## 商店统计
 
-勾选后，商店在本地存储随机访客标识 `ghost-store.stats.v1`，取消勾选会删除标识并停止发送。浏览器限制存储时仅当前页面有效。此前未同意的操作不会补发。不同浏览器、客户端或存储分区可能各计一位访客。
+商店默认统计访问及安装、购买点击。浏览器开启全局隐私控制（GPC）或请勿追踪（DNT）时，页面加载后不发送统计请求，并尝试移除本地随机访客标识。其他情况下，商店使用本地随机标识 ghost-store.stats.v1 做访客去重。浏览器限制存储时仅当前页面有效。不同浏览器、客户端或存储分区可能各计一位访客。
 
 统计经 `https://t.ghostproxifier.com/capture/` 发送至 PostHog，均携带 `surface=plugin_store` 和固定的商店路径。仅使用公开项目令牌。请求不附加凭据或来源地址，不主动查询 IP，代理仍能看到网络连接来源。不开启页面录制、自动采集或用户资料处理。统计请求不含机器码、许可、兑换码、搜索词、实际 URL 参数、已安装清单或桥消息。
 
 | 事件 | 触发时机 | 业务字段 |
 |---|---|---|
-| `$pageview` | 同意统计且商店可见时，页面重新加载或嵌入页从隐藏恢复时再次统计 | 无 |
+| `$pageview` | 商店首次可见时，页面重新加载或嵌入页从隐藏恢复时再次统计 | 无 |
 | `plugin_install_click` | 点击可用的安装按钮，包括普通浏览器中的安装提示入口 | `plugin_id`、`plugin_name` |
 | `plugin_buy_click` | 点击购买或续费，或再次点击已选档位进入结账，仅切换档位不计 | `plugin_id`、`plugin_name`、`tier` |
 

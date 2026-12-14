@@ -96,12 +96,12 @@ test("embedded copy failure keeps the ID inline until the user confirms manual c
   assert.equal(nodes.gsLocalId.value,"");
 });
 
-test("store analytics are opt-in, count visible visits once and whitelist click fields", () => {
-  const events = [], listeners = {}, storage = new Map(), toggle = {
-    addEventListener(type, fn) { listeners[type] = fn; }
-  };
+test("store counts visible visits by default and respects browser privacy signals", () => {
+  const events = [], listeners = {}, storage = new Map();
+  let ids = 0;
   const window = {
-    crypto: { randomUUID: () => "12345678-abcd-4abc-aabc-123456789012" },
+    navigator: {},
+    crypto: { randomUUID: () => { ids++; return "12345678-abcd-4abc-aabc-123456789012"; } },
     localStorage: {getItem:k=>storage.get(k), setItem:(k,v)=>storage.set(k,v), removeItem:k=>storage.delete(k)},
     addEventListener(type, fn) { listeners[type] = fn; },
     IntersectionObserver: class {
@@ -109,7 +109,7 @@ test("store analytics are opt-in, count visible visits once and whitelist click 
       observe() {}
     }
   };
-  const document = {getElementById:()=>toggle, addEventListener: window.addEventListener};
+  const document = {addEventListener: window.addEventListener};
   const run = () => vm.runInNewContext(fs.readFileSync(new URL("../../v1/analytics.js",import.meta.url),"utf8"),
     {window,document,IntersectionObserver:window.IntersectionObserver,fetch:(url,options)=>{
       events.push({url,options,...JSON.parse(options.body)});
@@ -118,10 +118,6 @@ test("store analytics are opt-in, count visible visits once and whitelist click 
   run();
   const click = (...args) => window.ghostStoreStats.click(...args);
   listeners.intersect(true);
-  click("install","org.test.example","Example");
-  assert.equal(events.length,0);
-  toggle.checked = true;
-  listeners.change();
   listeners.intersect(true);
   listeners.visibilitychange();
   click("install","org.test.example","Example");
@@ -142,9 +138,19 @@ test("store analytics are opt-in, count visible visits once and whitelist click 
   }
   assert.equal(events[1].properties.plugin_name,"Example");
   assert.equal(events[2].properties.tier,"year");
-  toggle.checked = false;
-  listeners.change();
-  assert.equal(storage.size,0);
-  click("buy","org.test.example","Example","year");
-  assert.equal(events.length,5);
+  assert.equal(ids,1);
+  for (const privacy of [{doNotTrack:"1"}, {globalPrivacyControl:true}]) {
+    delete window.ghostStoreStats;
+    window.navigator = privacy;
+    run();
+    assert.equal(storage.size,0);
+    assert.equal(window.ghostStoreStats,undefined);
+    assert.equal(events.length,5);
+  }
+});
+
+test("store header has no tracking control", () => {
+  const html = fs.readFileSync(new URL("../../v1/index.html",import.meta.url),"utf8");
+  assert.doesNotMatch(html, /gsAnalytics|gs-analytics/);
+  assert.match(html, /src="analytics\.js\?/);
 });
