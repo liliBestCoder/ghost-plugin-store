@@ -491,6 +491,10 @@
         var s = state();
         document.documentElement.lang = s.lang === "zh" ? "zh-CN" : "en";
         document.documentElement.setAttribute("data-mode", s.theme);
+        var analyticsText = $("gsAnalyticsText");
+        if (analyticsText) analyticsText.textContent = s.lang === "zh"
+            ? "允许 PostHog 匿名统计商店访问、安装和购买点击（含插件名与套餐）"
+            : "Allow anonymous PostHog counts of store visits and install/buy clicks, including plugin and plan.";
         var title = $("gsTitle");
         if (title) title.textContent = t("title");
         var notice = $("gsNotice");
@@ -678,6 +682,7 @@
             buy.setAttribute("data-plugin-id", e.id);
             function describeOrder(tier) {
                 if (!tier) return;
+                buy.setAttribute("data-tier-id", tier.id);
                 price.textContent = "· " + tier.price;
                 buy.setAttribute("aria-label", (lv === "expired" ? t("renew") : t("buy")) + " · " + tier.price);
                 buy.setAttribute("data-order", ((s.lang === "zh" && e.name.zh) || e.name.en) +
@@ -805,9 +810,18 @@
         reportHeight();
     }
 
+    // Resolve IDs against the validated catalogue. Never give analytics a DOM node or bridge payload.
+    function trackClick(action, id, tier) {
+        var stats = window.ghostStoreStats;
+        if (!stats) return;
+        var entry = entries.find(function (item) { return item.id === id; });
+        if (entry) stats.click(action, id, entry.name.zh || entry.name.en, tier);
+    }
+
     function startCheckout(link) {
         var url = link.href;
         if (!/^https:\/\/wzyp\.cn\/item\/[A-Za-z0-9_-]{1,64}$/.test(url)) return showNotice("device_error");
+        trackClick("buy", link.getAttribute("data-plugin-id"), link.getAttribute("data-tier-id"));
         if (window.parent !== window) return requestDevice(url, link.closest(".gs-card"));
         // Ordinary browsers have no Ghost bridge. The ID is only needed after checkout.
         $("gsDeviceTitle").textContent = t("web_confirm");
@@ -901,6 +915,7 @@
         if (btn && !btn.disabled) {
             var action = btn.getAttribute("data-action");
             var pluginId = btn.getAttribute("data-plugin-id");
+            if (action === "install") trackClick("install", pluginId);
             if (action === "activate") {
                 openActivateModal(pluginId);
                 return;

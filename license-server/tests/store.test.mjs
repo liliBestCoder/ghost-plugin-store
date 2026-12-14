@@ -95,3 +95,56 @@ test("embedded copy failure keeps the ID inline until the user confirms manual c
   assert.equal(sent.at(-1).url,"https://wzyp.cn/item/example");
   assert.equal(nodes.gsLocalId.value,"");
 });
+
+test("store analytics are opt-in, count visible visits once and whitelist click fields", () => {
+  const events = [], listeners = {}, storage = new Map(), toggle = {
+    addEventListener(type, fn) { listeners[type] = fn; }
+  };
+  const window = {
+    crypto: { randomUUID: () => "12345678-abcd-4abc-aabc-123456789012" },
+    localStorage: {getItem:k=>storage.get(k), setItem:(k,v)=>storage.set(k,v), removeItem:k=>storage.delete(k)},
+    addEventListener(type, fn) { listeners[type] = fn; },
+    IntersectionObserver: class {
+      constructor(fn) { listeners.intersect = visible => fn([{isIntersecting:visible}]); }
+      observe() {}
+    }
+  };
+  const document = {getElementById:()=>toggle, addEventListener: window.addEventListener};
+  const run = () => vm.runInNewContext(fs.readFileSync(new URL("../../v1/analytics.js",import.meta.url),"utf8"),
+    {window,document,IntersectionObserver:window.IntersectionObserver,fetch:(url,options)=>{
+      events.push({url,options,...JSON.parse(options.body)});
+      return Promise.reject(new Error("offline"));
+    }});
+  run();
+  const click = (...args) => window.ghostStoreStats.click(...args);
+  listeners.intersect(true);
+  click("install","org.test.example","Example");
+  assert.equal(events.length,0);
+  toggle.checked = true;
+  listeners.change();
+  listeners.intersect(true);
+  listeners.visibilitychange();
+  click("install","org.test.example","Example");
+  click("buy","org.test.example","Example","year");
+  click("enable","org.test.example","Example");
+  listeners.intersect(false);
+  listeners.intersect(true);
+  run();
+  listeners.intersect(true);
+  assert.deepEqual(events.map(e=>e.event),["$pageview","plugin_install_click","plugin_buy_click","$pageview","$pageview"]);
+  assert.equal(new Set(events.map(e=>e.distinct_id)).size,1);
+  for (const e of events) {
+    assert.equal(e.properties.surface,"plugin_store");
+    assert.equal(e.options.credentials,"omit");
+    assert.equal(e.url,"https://t.ghostproxifier.com/capture/");
+    assert.equal(e.properties.$process_person_profile,false);
+    assert.equal(e.properties.$current_url,"https://store.ghostproxifier.com/v1/");
+  }
+  assert.equal(events[1].properties.plugin_name,"Example");
+  assert.equal(events[2].properties.tier,"year");
+  toggle.checked = false;
+  listeners.change();
+  assert.equal(storage.size,0);
+  click("buy","org.test.example","Example","year");
+  assert.equal(events.length,5);
+});
