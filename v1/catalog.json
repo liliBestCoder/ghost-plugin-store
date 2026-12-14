@@ -87,7 +87,7 @@
     },
     {
       "id": "com.ghostproxifier.chrome-launcher",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "minAppVersion": "1.2.2",
       "name": {
         "zh": "Chrome 多开",
