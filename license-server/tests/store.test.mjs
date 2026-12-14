@@ -96,10 +96,11 @@ test("embedded copy failure keeps the ID inline until the user confirms manual c
   assert.equal(nodes.gsLocalId.value,"");
 });
 
-test("store counts visible visits by default and respects browser privacy signals", () => {
+test("only verified client visits count, respecting browser privacy signals", () => {
   const events = [], listeners = {}, storage = new Map();
   let ids = 0;
   const window = {
+    parent: {},
     navigator: {},
     crypto: { randomUUID: () => { ids++; return "12345678-abcd-4abc-aabc-123456789012"; } },
     localStorage: {getItem:k=>storage.get(k), setItem:(k,v)=>storage.set(k,v), removeItem:k=>storage.delete(k)},
@@ -115,9 +116,22 @@ test("store counts visible visits by default and respects browser privacy signal
       events.push({url,options,...JSON.parse(options.body)});
       return Promise.reject(new Error("offline"));
     }});
+  run(); // Ordinary browser embedding the page
+  assert.equal(window.ghostStoreStats,undefined);
+  window.chrome = {webview:{postMessage(){}}};
+  window.parent = window;
+  run(); // Top-level WebView
+  assert.equal(window.ghostStoreStats,undefined);
+  window.parent = {};
   run();
   const click = (...args) => window.ghostStoreStats.click(...args);
   listeners.intersect(true);
+  click("install","org.test.example","Example");
+  click("buy","org.test.example","Example","year");
+  assert.equal(events.length,0);
+  assert.equal(storage.size,0);
+  window.ghostStoreStats.clientReady();
+  window.ghostStoreStats.clientReady();
   listeners.intersect(true);
   listeners.visibilitychange();
   click("install","org.test.example","Example");
@@ -126,11 +140,13 @@ test("store counts visible visits by default and respects browser privacy signal
   listeners.intersect(false);
   listeners.intersect(true);
   run();
+  window.ghostStoreStats.clientReady();
   listeners.intersect(true);
   assert.deepEqual(events.map(e=>e.event),["$pageview","plugin_install_click","plugin_buy_click","$pageview","$pageview"]);
   assert.equal(new Set(events.map(e=>e.distinct_id)).size,1);
   for (const e of events) {
     assert.equal(e.properties.surface,"plugin_store");
+    assert.equal(e.properties.source,"ghost_client");
     assert.equal(e.options.credentials,"omit");
     assert.equal(e.url,"https://t.ghostproxifier.com/capture/");
     assert.equal(e.properties.$process_person_profile,false);

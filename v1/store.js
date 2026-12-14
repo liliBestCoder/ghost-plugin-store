@@ -277,7 +277,7 @@
         var m = event.data;
         if (!m || typeof m !== "object" || m.ch !== CHANNEL || m.v !== 1) return drop("bad_envelope");
         switch (m.type) {
-        case "state": return onState(m);
+        case "state": return onState(m, event.isTrusted === true);
         case "machineId":
             if (!pendingDevice || !isOpId(m.opId) || pendingDevice.opId !== m.opId ||
                 typeof m.value !== "string" || !/^[a-f0-9]{16}$/.test(m.value)) return drop("bad_payload");
@@ -290,7 +290,7 @@
         }
     }
 
-    function onState(m) {
+    function onState(m, trusted) {
         entitlements = {};
         if (m.entitlements !== undefined) {
             if (!Array.isArray(m.entitlements)) return drop("bad_payload");
@@ -315,6 +315,10 @@
             installed.push({ id: r.id, version: r.version, enabled: r.enabled, state: r.state });
         }
         shell = { appVersion: m.appVersion, lang: m.lang, theme: m.theme, installed: installed };
+        // Only a native message from the expected parent, after all state checks, starts analytics.
+        if (trusted && window.parent !== window && window.ghostStoreStats) {
+            window.ghostStoreStats.clientReady();
+        }
         applyDocument();
         render();
     }

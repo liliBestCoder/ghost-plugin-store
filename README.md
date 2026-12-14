@@ -37,7 +37,7 @@
    - `Content-Security-Policy: frame-ancestors http://127.0.0.1:23551`（`<meta>` 里的 CSP 设不了 `frame-ancestors`，必须是响应头；这里补的是 `frame-ancestors` 一条，不放宽 `<meta>` 已有的 `default-src`/`script-src`/`style-src`/`img-src`/`connect-src`）
    - `Referrer-Policy: no-referrer`
    - `X-Content-Type-Options: nosniff`
-4. 不设 cookie、不加载第三方脚本。商店默认仅通过下述固定代理发送访问和点击事件。
+4. 不设 cookie、不加载第三方脚本。只有 Ghost Proxifier 客户端中的商店会通过固定代理发送访问和点击事件。
 5. `catalog.json` 与注册表同步：注册表下架或吊销的插件，目录里也要撤掉（撤不撤不影响安全——壳会拒——但会让用户看到一个点了就失败的按钮）。
 
 **GitHub Pages 设不了自定义响应头，因此本仓库不启用 Pages。** 部署走 Cloudflare Pages 或 Netlify，两者都认根目录下的 `_headers` 文件（格式相同）：
@@ -51,14 +51,14 @@
 
 ## 商店统计
 
-商店默认统计访问及安装、购买点击。浏览器开启全局隐私控制（GPC）或请勿追踪（DNT）时，页面加载后不发送统计请求，并尝试移除本地随机访客标识。其他情况下，商店使用本地随机标识 ghost-store.stats.v1 做访客去重。浏览器限制存储时仅当前页面有效。不同浏览器、客户端或存储分区可能各计一位访客。
+仅在嵌入 WebView2 的商店收到来自 Ghost 父窗口、通过来源和内容校验的状态消息后，才默认统计访问和安装、购买点击。独立浏览器、普通网页嵌入、仅带 app 参数的链接均不上报。浏览器开启全局隐私控制（GPC）或请勿追踪（DNT）时，页面加载后不发送统计请求，并尝试移除本地随机访客标识。其他情况下，商店使用本地随机标识 ghost-store.stats.v1 做访客去重。浏览器限制存储时仅当前页面有效。不同客户端或存储分区可能各计一位访客。
 
-统计经 `https://t.ghostproxifier.com/capture/` 发送至 PostHog，均携带 `surface=plugin_store` 和固定的商店路径。仅使用公开项目令牌。请求不附加凭据或来源地址，不主动查询 IP，代理仍能看到网络连接来源。不开启页面录制、自动采集或用户资料处理。统计请求不含机器码、许可、兑换码、搜索词、实际 URL 参数、已安装清单或桥消息。
+统计经 `https://t.ghostproxifier.com/capture/` 发送至 PostHog，均携带 `surface=plugin_store、source=ghost_client` 和固定的商店路径。仅使用公开项目令牌。请求不附加凭据或来源地址，不主动查询 IP，代理仍能看到网络连接来源。不开启页面录制、自动采集或用户资料处理。统计请求不含机器码、许可、兑换码、搜索词、实际 URL 参数、已安装清单或桥消息。
 
 | 事件 | 触发时机 | 业务字段 |
 |---|---|---|
 | `$pageview` | 商店首次可见时，页面重新加载或嵌入页从隐藏恢复时再次统计 | 无 |
-| `plugin_install_click` | 点击可用的安装按钮，包括普通浏览器中的安装提示入口 | `plugin_id`、`plugin_name` |
+| `plugin_install_click` | 客户端内点击可用的安装按钮 | `plugin_id`、`plugin_name` |
 | `plugin_buy_click` | 点击购买或续费，或再次点击已选档位进入结账，仅切换档位不计 | `plugin_id`、`plugin_name`、`tier` |
 
 名称来自校验后的目录，优先用中文名，缺失时用英文名。点击量只反映意向，不代表安装成功或完成支付。筛选、搜索及状态重绘不计访问。统计发送失败不重试，不影响商店功能。
