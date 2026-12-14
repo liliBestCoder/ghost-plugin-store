@@ -87,15 +87,15 @@
     },
     {
       "id": "com.ghostproxifier.chrome-launcher",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "minAppVersion": "1.2.2",
       "name": {
         "zh": "Chrome 多开",
         "en": "Chrome Launcher"
       },
       "description": {
-        "zh": "为每个 Chrome 实例设置独立数据目录、Target 别名和上游节点，并手动启停。",
-        "en": "Configure separate Chrome data directories, Target names and upstream nodes, then start or stop each instance manually."
+        "zh": "为每个 Chrome 实例设置独立数据目录、别名和上游节点。在卡片中查看状态，单独启停或一键启动全部。",
+        "en": "Give each Chrome instance its own data directory, name and upstream node. Check status, start or stop individual instances, or start all at once."
       },
       "homepage": "https://github.com/liliBestCoder/ghost-chrome-launcher",
       "icon": "icons/chrome-launcher.png"
