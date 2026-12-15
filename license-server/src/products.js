@@ -1,4 +1,9 @@
+export const PAT = "com.ghostproxifier.pat-all-in-one";
+export const TUNNELS = "com.ghostproxifier.tunnels";
+export const CARD_CODES = { [PAT]: "PAT", [TUNNELS]: "TUN" };
+
 export const PLUGINS = {
+  [TUNNELS]: "隧道（Tunnels）",
   "com.ghostproxifier.pat-all-in-one": "PAT All in One",
   "com.ghostproxifier.snagbox": "茄盒（Snagbox）"
 };

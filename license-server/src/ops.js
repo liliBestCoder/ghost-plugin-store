@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "./crypto.js";
 import { newCard, sha } from "./stock.js";
-import { TIERS } from "./products.js";
+import { TIERS, CARD_CODES, PAT } from "./products.js";
 import { Invalid, requireValid, inspect, currentRegistry, checkNew, signAddition } from "./registry.js";
 
 const json = (data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
@@ -12,11 +12,16 @@ async function stock(env, body, now) {
   const db=env.DB;
   const batch=body.batch;
   requireValid(uuid(batch),"批次无效");
-  const existing=await db.prepare("SELECT * FROM batches WHERE batch=?").bind(batch).first();
+  const existing=await db.prepare("SELECT b.*,p.plugin_id FROM batches b LEFT JOIN batch_products p USING(batch) WHERE b.batch=?").bind(batch).first();
   const {tier,qty}=existing||body;
-  requireValid(Object.hasOwn(TIERS,tier) && Number.isInteger(qty) && qty>=1 && qty<=50,"每批限 1 至 50 张 PAT 兑换卡");
+  const pluginId=existing ? (existing.plugin_id ?? PAT) : (body.pluginId ?? PAT);
+  requireValid(Object.hasOwn(CARD_CODES,pluginId) && typeof pluginId==="string","不支持该插件的兑换卡");
+  if (existing && body.action==="create") {
+    requireValid((body.pluginId ?? PAT)===pluginId && body.tier===tier && body.qty===qty,"批次与请求不匹配");
+  }
+  requireValid(Object.hasOwn(TIERS,tier) && Number.isInteger(qty) && qty>=1 && qty<=50,"每批限 1 至 50 张兑换卡");
   requireValid(existing || body.action==="create","批次不存在");
-  const cards=await Promise.all(Array.from({length:qty},(_,i)=>newCard(tier,existing?.created||now,env.STOCK_KEY,batch,i)));
+  const cards=await Promise.all(Array.from({length:qty},(_,i)=>newCard(tier,existing?.created||now,env.STOCK_KEY,batch,i,pluginId)));
   if (!existing) {
     const stmts=[];
     for(let offset=0;offset<cards.length;offset+=10) {
@@ -25,12 +30,13 @@ async function stock(env, body, now) {
         group.map(()=>"(?,?,?,?,?,?,?)").join(",")).bind(...group.flatMap(({row:r})=>
           [r.token_hash,r.license_id,r.plugin_id,r.tier,r.first_day,r.last_day,r.sealed])));
     }
-    await db.batch([db.prepare("INSERT INTO batches VALUES(?,?,?,?)").bind(batch,now,tier,qty),...stmts]);
+    await db.batch([db.prepare("INSERT INTO batches VALUES(?,?,?,?)").bind(batch,now,tier,qty),
+      db.prepare("INSERT INTO batch_products(batch,plugin_id) VALUES(?,?)").bind(batch,pluginId),...stmts]);
   }
   const available=await rows(db.prepare("SELECT token_hash FROM vouchers WHERE claimed_at IS NULL AND last_day>=? AND token_hash IN ("+
     cards.map(()=>"?").join(",")+")").bind(Math.floor((now+28800)/86400),...cards.map(c=>c.row.token_hash)));
   const keep=new Set(available.map(r=>r.token_hash));
-  return {batch,tier,links:cards.filter(c=>keep.has(c.row.token_hash)).map(c=>delivery+c.token)};
+  return {batch,tier,pluginId,links:cards.filter(c=>keep.has(c.row.token_hash)).map(c=>delivery+c.token)};
 }
 
 export async function ops(request,env,deps={}) {
@@ -49,8 +55,8 @@ export async function ops(request,env,deps={}) {
     const b=await request.json();
     if(b.action==="state") {
       const day=Math.floor((now+28800)/86400);
-      const stock=await rows(db.prepare("SELECT tier,COUNT(*) total,COUNT(claimed_at) claimed,SUM(claimed_at IS NULL AND ? BETWEEN first_day AND last_day) available FROM vouchers WHERE plugin_id='com.ghostproxifier.pat-all-in-one' GROUP BY tier").bind(day));
-      const batches=await rows(db.prepare("SELECT * FROM batches ORDER BY created DESC LIMIT 100"));
+      const stock=await rows(db.prepare("SELECT plugin_id,tier,COUNT(*) total,COUNT(claimed_at) claimed,SUM(claimed_at IS NULL AND ? BETWEEN first_day AND last_day) available FROM vouchers GROUP BY plugin_id,tier").bind(day));
+      const batches=await rows(db.prepare("SELECT b.*,COALESCE(p.plugin_id,'com.ghostproxifier.pat-all-in-one') plugin_id FROM batches b LEFT JOIN batch_products p USING(batch) ORDER BY b.created DESC LIMIT 100"));
       const reviews=await rows(db.prepare("SELECT ticket,snapshot,created,status,note,seq,decision FROM reviews ORDER BY (status='pending') DESC,created DESC LIMIT 100"));
       const log=await rows(db.prepare("SELECT * FROM operations_log ORDER BY id DESC LIMIT 80"));
       return json({stock,batches,log,reviews:reviews.map(r=>({...r,snapshot:JSON.parse(r.snapshot)}))});

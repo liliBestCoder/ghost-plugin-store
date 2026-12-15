@@ -1,8 +1,8 @@
 import { stockProof } from "./stock.js";
 import { timingSafeEqual, importP256PublicKey, base64ToBytes, bytesToBase64Url, verifyGhostLicenseBlock } from "./crypto.js";
-import { PLUGINS, TIERS } from "./products.js";
+import { CARD_CODES, PLUGINS, TIERS } from "./products.js";
 
-export const TOKEN = /^GP-PAT-[MQY]-[A-Za-z0-9_-]{32}$/;
+export const TOKEN = /^GP-(?:PAT|TUN)-[MQY]-[A-Za-z0-9_-]{32}$/;
 const utf8 = new TextEncoder();
 const digest = async text => new Uint8Array(await crypto.subtle.digest("SHA-256", utf8.encode(text)));
 const dayOf = seconds => Math.floor((seconds + 28800) / 86400);
@@ -51,8 +51,8 @@ export async function redeem(env, token, machineId, now, root, preview) {
   const get = () => db.prepare("SELECT * FROM vouchers WHERE token_hash=?").bind(hash).first();
   const row = await get();
   if (!row) return { error: "invalid" };
-  if (row.plugin_id !== "com.ghostproxifier.pat-all-in-one" || !Object.hasOwn(TIERS, row.tier) ||
-      !/^GP-PAT-[MQY]-[0-9a-f]{24}$/.test(row.license_id) ||
+  if (!Object.hasOwn(CARD_CODES,row.plugin_id) || CARD_CODES[row.plugin_id] !== token.slice(3,6) || !Object.hasOwn(TIERS, row.tier) ||
+      !/^GP-(?:PAT|TUN)-[MQY]-[0-9a-f]{24}$/.test(row.license_id) ||
       !row.license_id.startsWith(token.slice(0, 9)) || row.tier[0].toUpperCase() !== token[7]) {
     throw new Error("Invalid stock metadata");
   }

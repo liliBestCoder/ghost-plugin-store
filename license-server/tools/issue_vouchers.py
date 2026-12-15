@@ -15,6 +15,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--plugin', choices=['pat-all-in-one','tunnels'], default='pat-all-in-one')
     p.add_argument('--tier', required=True, choices=['month', 'quarter', 'year'])
     p.add_argument('--count', type=int, required=True, choices=range(1, 51))
     p.add_argument('--out', required=True, type=Path)
@@ -26,7 +27,7 @@ if __name__ == '__main__':
     out.mkdir(parents=True, mode=0o700)
     batch = str(uuid.uuid4())
     print('Batch ID',batch)
-    body = dict(action='create', tier=args.tier, qty=args.count, batch=batch)
+    body = dict(action='create', pluginId='com.ghostproxifier.'+args.plugin, tier=args.tier, qty=args.count, batch=batch)
     request = Request(ORIGIN+'/api', data=json.dumps(body).encode(), headers={
         'Authorization':'Bearer '+key,'Content-Type':'application/json','Origin':ORIGIN,'User-Agent':'Ghost-Stock-CLI'})
     with build_opener(NoRedirect()).open(request, timeout=60) as response:

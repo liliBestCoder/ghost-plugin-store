@@ -4,10 +4,10 @@
 
 ## 兑换卡
 
-- 在「兑换卡库存」选择 PAT 月度、季度或年度，每批生成 1 至 50 张。将 TXT 作为卡密导入链动小铺同一档商品。重复下载仍为原批次的未领取链接，不应当作补货再次导入。原有 150 张使用迁移前的交付文件。
+- 在「兑换卡库存」选择 PAT All in One 或隧道（Tunnels），再选择月度、季度或年度，每批生成 1 至 50 张。将 TXT 作为卡密导入链动小铺同一档商品。重复下载仍为原批次的未领取链接，不应当作补货再次导入。原有的 150 张 PAT 卡使用迁移前的交付文件。
 - 商店购买时确认复制机器码。找回入口在付费插件的「输入许可」中。买家付款后打开订单里的领码链接，在原电脑粘贴机器码。打开只预览，首次领取才计时。发放记录按授权编号查询。已售未领的兑换卡也计入可领取库存。
 - 同一兑换码与机器码可重复找回，到期日不变。D1 保存 token_hash、授权编号、套餐、首次领取窗口和密文。未领卡的 sealed 为 stock-v3 凭证，使用独立的 HMAC 校验。默认首次领取窗口为北京时间连续 1095 天。首次领取后由条件更新写入 claimed_at 并用 bound-v2 密文替换凭证。授权期从服务器签发时起算 30、90 或 365 天。
-- CLI 也可通过同一后台生成一档库存。用 python tools/issue_vouchers.py --tier month --count 10 --out <private-dir> 并在提示时输入管理员密钥。若下载中断先检查后台批次，防止重复生成。
+- CLI 也可通过同一后台生成一档库存。用 python tools/issue_vouchers.py --plugin tunnels --tier month --count 10 --out <private-dir> 并在提示时输入管理员密钥。省略 --plugin 时默认 PAT All in One。若下载中断先检查后台批次，防止重复生成。
 
 ## 社区插件
 
@@ -20,7 +20,7 @@
 
 ## 运维
 
-在 wrangler.jsonc 和 wrangler.signer.jsonc 填写同一 D1 标识。先执行 schema.sql，再执行 operations.sql。部署顺序为内部签名服务、公共领码服务、管理后台。每个配置分别运行 wrangler deploy --config <文件> --keep-vars。先运行 npm test。不要回滚到只识别旧预签名的版本。
+在 wrangler.jsonc 和 wrangler.signer.jsonc 填写同一 D1 标识。先执行 schema.sql，再执行 operations.sql。旧库升级时重新执行幂等的 operations.sql 创建 batch_products 表，未映射的旧批次仍按 PAT 处理。部署顺序为内部签名服务、公共领码服务、管理后台。每个配置分别运行 wrangler deploy --config <文件> --keep-vars。先运行 npm test。不要回滚到只识别旧预签名的版本。
 
 - 内部 ghost-license-signer 禁用公网路由和预览。LICENSE_ROOT_PKCS8 为客户端信任的生产 P-256 根密钥，PKCS#8 DER Base64。STOCK_KEY 为独立的随机库存密钥，需永久安全备份，丢失会导致未领卡校验和批次导出失败。OPS_DIGEST 和 FEED_DIGEST 是两个独立的 48 字符随机 base64url 令牌的 SHA-256 小写十六进制摘要。均通过 Worker Secrets 设置。密钥变更前安排备份和迁移。
 - 领码 Worker 只可转发到 /claim。管理 Worker 只转发 /ops 和 /feed，内部服务分别校验权限。只有管理员密钥能审批。两个 GitHub 仓库使用同名 GHOST_APPROVED_FEED Secret 保存只读令牌，无法写库存或签名。根密钥也能签注册表，严格限制内部服务部署权限。

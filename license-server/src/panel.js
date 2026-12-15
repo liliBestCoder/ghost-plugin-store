@@ -34,7 +34,7 @@ nav{margin-bottom:20px}nav button{border:0;background:transparent}#msg{color:#0c
 <form id="auth"><input type="password" id="key" required autocomplete="off" placeholder="管理员密钥" aria-label="管理员密钥"><button class="primary">登录</button></form></section>
 <div id="workspace" hidden>
 <nav><button class="on" data-tab="stock">兑换卡库存</button><button data-tab="history">发放记录</button><button data-tab="reviews">社区插件审核</button><button data-tab="logs">操作记录</button></nav>
-<div id="stock"><h1>PAT All in One</h1><p class="muted">按领码时间计算有效期。库存包含已售出、尚未领取的卡，与店铺可售数量可能不同。</p>
+<div id="stock"><h1>兑换卡库存</h1><label>插件 <select id="product"><option value="com.ghostproxifier.pat-all-in-one">PAT All in One</option><option value="com.ghostproxifier.tunnels">隧道（Tunnels）</option></select></label><p class="muted">按领码时间计算有效期。库存包含已售出、尚未领取的卡，与店铺可售数量可能不同。</p>
 <div class="grid" id="stats"></div>
 <section><h2>新建兑换卡</h2><form class="row" id="create"><select id="tier" aria-label="套餐"><option value="month">月度 · 30 天</option><option value="quarter">季度 · 90 天</option><option value="year">年度 · 365 天</option></select><input id="qty" type="number" required min="1" max="50" value="10" aria-label="数量"><button class="primary">生成并下载 TXT</button></form><p class="muted">每批 1 至 50 张。请将文件导入对应的链动小铺商品，避免重复上架同一批卡。</p></section>
 <section><h2>后台生成的批次</h2><p class="muted">可重新下载尚未领取的链接。迁移前的卡仍使用原交付文件。</p><div class="scroll" id="batches"></div></section></div>
@@ -105,7 +105,7 @@ function table(id,head,data){
 async function cards(body){
  const d=await api(body.action,body);
  if(!d.links.length)return tell("此批次没有可下载的卡");
- const a=node("a","");a.download="PAT-"+d.tier+"-"+d.batch+".txt";
+ const a=node("a","");a.download=(d.pluginId==="com.ghostproxifier.tunnels"?"Tunnels-":"PAT-")+d.tier+"-"+d.batch+".txt";
  a.href=URL.createObjectURL(new Blob([d.links.join("\\r\\n")+"\\r\\n"],{type:"text/plain"}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
  tell("已生成下载文件，共 "+d.links.length+" 张。请妥善保存。");
@@ -115,12 +115,12 @@ async function refresh(){
  $("login").hidden=true;$("workspace").hidden=$("logout").hidden=$("reload").hidden=false;
  $("stats").replaceChildren();
  for(const k of Object.keys(plans)){
-  const v=state.stock.find(x=>x.tier===k)||{total:0,claimed:0,available:0};
+  const v=state.stock.find(x=>x.plugin_id===$("product").value && x.tier===k)||{total:0,claimed:0,available:0};
   const box=node("div","");box.className="box";
   const n=node("strong",v.available);n.className="num";
   box.append(node("b",plans[k]+"可领取"),n,node("small","已领取 "+v.claimed+"   /   总计 "+v.total));$("stats").append(box)
  }
- table("batches",["生成时间","档位","生成数量","批次",""],state.batches.map(b=>[dt(b.created),plans[b.tier],b.qty,b.batch.slice(0,8),action("下载未领卡",()=>cards({action:"download",batch:b.batch}))]));
+ table("batches",["生成时间","档位","生成数量","批次",""],state.batches.filter(b=>b.plugin_id===$("product").value).map(b=>[dt(b.created),plans[b.tier],b.qty,b.batch.slice(0,8),action("下载未领卡",()=>cards({action:"download",batch:b.batch}))]));
  table("events",["时间","操作","详情"],state.log.map(r=>[dt(r.at),labels[r.action]||r.action,r.detail]));
  if(tab==="history")await historyPage();
  if(tab==="reviews")await tickets();
@@ -223,7 +223,8 @@ $("shareGuide").onclick=async()=>{
 $("auth").onsubmit=e=>{e.preventDefault();key=$("key").value.trim();$("key").value="";run(refresh)};
 $("logout").onclick=()=>{key="";location.reload()};
 $("reload").onclick=()=>run(refresh);
-$("create").onsubmit=e=>{e.preventDefault();const qty=Number($("qty").value),tier=$("tier").value;if(confirm("确认生成 "+qty+" 张 PAT "+plans[tier]+"兑换卡？"))run(async()=>{await cards({action:"create",batch:crypto.randomUUID(),tier,qty});await refresh()})};
+$("product").onchange=()=>run(refresh);
+$("create").onsubmit=e=>{e.preventDefault();const pluginId=$("product").value,qty=Number($("qty").value),tier=$("tier").value;if(confirm("确认生成 "+qty+" 张 "+$("product").selectedOptions[0].text+" "+plans[tier]+"兑换卡？"))run(async()=>{await cards({action:"create",batch:crypto.randomUUID(),tier,qty,pluginId});await refresh()})};
 $("review").onsubmit=e=>{
  e.preventDefault();const form=e.target,input=Object.fromEntries(new FormData(form));
  for(const k of Object.keys(input))input[k]=input[k].trim();

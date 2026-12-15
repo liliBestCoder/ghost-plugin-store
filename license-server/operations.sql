@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS batches (
   tier TEXT NOT NULL,
   qty INTEGER NOT NULL
 );
+-- An absent mapping denotes a historical PAT batch.
+CREATE TABLE IF NOT EXISTS batch_products (
+  batch TEXT PRIMARY KEY REFERENCES batches(batch),
+  plugin_id TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS operations_log (
   id INTEGER PRIMARY KEY,
   at INTEGER NOT NULL,

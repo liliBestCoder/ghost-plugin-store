@@ -315,3 +315,42 @@ test("review progress distinguishes registry publication from store visibility",
   reg.plugins[0].status="delisted";
   assert.notEqual(stage(r,reg)[0],"已上架");
 });
+
+for (const [tier,days] of Object.entries({month:30,quarter:90,year:365})) {
+  test("Tunnels "+tier+" batches only issue their own product and term",async()=>{
+    const {secrets,post,DB,pubB64}=await fixture(), api=testAdmin(secrets);
+    const pluginId="com.ghostproxifier.tunnels",batch=crypto.randomUUID(),at=Math.floor(Date.now()/1000);
+    const patId="com.ghostproxifier.pat-all-in-one";
+    await api({action:"create",pluginId:patId,tier:"month",batch:crypto.randomUUID(),qty:1});
+    const before=(await (await api({action:"state"})).json()).stock.find(s=>s.plugin_id===patId);
+    assert.ok(before.available>=1);
+    const req={action:"create",pluginId,tier,batch,qty:50};
+    assert.equal((await api({...req,pluginId:"other"})).status,409);
+    const {links}=await (await api(req)).json();
+    assert.equal(new Set(links).size,50);
+    assert.equal((await api({...req,pluginId:"com.ghostproxifier.pat-all-in-one"})).status,409);
+    const token=links[0].split("#")[1];
+    assert.ok(token.startsWith("GP-TUN-"+tier[0].toUpperCase()+"-"));
+    const view=await (await post({token,preview:true},at)).json();
+    assert.equal(view.preview,true);
+    assert.match(view.order.pluginName,/Tunnels/);
+    const result=await (await post({token,machineId},at)).json();
+    const v=await verifyGhostLicenseBlock(result.order.licenseKey,pubB64);
+    assert.equal(v.expiresAtSec,at+days*86400);
+    assert.deepEqual(v.doc.plugins,[pluginId]);
+    assert.equal((await post({token,machineId:"0000000000000000"},at)).status,409);
+    assert.deepEqual((await (await api({action:"download",batch})).json()).links,links.slice(1));
+    const report=await (await api({action:"state"})).json();
+    assert.equal(report.stock.find(s=>s.plugin_id===pluginId).available,49);
+    assert.deepEqual(report.stock.find(s=>s.plugin_id===patId),before);
+    DB.sqlite.exec("UPDATE vouchers SET plugin_id='com.ghostproxifier.pat-all-in-one' WHERE license_id LIKE 'GP-TUN-%'");
+    assert.equal((await post({token:links[1].split("#")[1],preview:true},at)).status,503);
+  });
+}
+test("unmapped legacy batches still export unchanged PAT cards",async()=>{
+  const {secrets,DB}=await fixture(),api=testAdmin(secrets);
+  const batch=crypto.randomUUID(),req={action:"create",tier:"month",qty:3,batch};
+  const {links}=await (await api(req)).json();
+  DB.sqlite.exec("DELETE FROM batch_products");
+  assert.deepEqual((await (await api({action:"download",batch})).json()).links,links);
+});
