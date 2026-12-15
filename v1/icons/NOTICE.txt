@@ -6,6 +6,7 @@ Plugin artwork copied unchanged from the plugin source repositories:
 - chatgpt-launcher.png: liliBestCoder/ghost-chatgpt-launcher
 - flow-stats.png: liliBestCoder/ghost-flow-stats
 - pat-all-in-one.png: liliBestCoder/ghost-pat-all-in-one
+- tunnels.png: liliBestCoder/ghost-plugin-tunnels
 
 License for port-forwarder.png:
 

@@ -169,6 +169,46 @@
       },
       "homepage": "https://github.com/liliBestCoder/ghost-chatgpt-launcher",
       "icon": "icons/chatgpt-launcher.png"
+    },
+    {
+      "id": "com.ghostproxifier.tunnels",
+      "version": "1.0.0",
+      "minAppVersion": "1.3.0",
+      "name": {
+        "zh": "隧道",
+        "en": "Tunnels"
+      },
+      "description": {
+        "zh": "管理 SSH 本地和远程端口转发及 FRP 客户端隧道。支持直连或通过 Ghost 上游连接，断线后自动重连。使用 FRP 需自备 frpc.exe。",
+        "en": "Manage local and remote SSH port forwarding and FRP client tunnels. Connect directly or through a Ghost upstream, with automatic reconnection. FRP requires your own frpc.exe."
+      },
+      "homepage": "https://github.com/liliBestCoder/ghost-plugin-tunnels",
+      "icon": "icons/tunnels.png",
+      "paid": true,
+      "trialDays": 7,
+      "pricing": {
+        "currency": "CNY",
+        "tiers": [
+          {
+            "id": "month",
+            "amount": 9.9,
+            "price": "¥9.9",
+            "checkoutUrl": "https://wzyp.cn/item/r0f292"
+          },
+          {
+            "id": "quarter",
+            "amount": 22.9,
+            "price": "¥22.9",
+            "checkoutUrl": "https://wzyp.cn/item/dihsr1"
+          },
+          {
+            "id": "year",
+            "amount": 99.9,
+            "price": "¥99.9",
+            "checkoutUrl": "https://wzyp.cn/item/uw28ne"
+          }
+        ]
+      }
     }
   ]
 }
